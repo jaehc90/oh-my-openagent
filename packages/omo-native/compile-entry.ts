@@ -256,6 +256,15 @@ export async function runCompiledLauncher(
   migrateLegacyBunGlobalManifest(execDir)
   adoptLegacyFlatState()
   const command = args[0]
+  if (command === "routine") {
+    const { runRoutine } = await import("./bin/lib/routines/cli.js")
+    process.exitCode = await runRoutine(
+      args.slice(1),
+      canonicalAgentDir(),
+      () => import("@earendil-works/pi-ai/providers/openai"),
+    )
+    return true
+  }
   // The toolkit CLI is no longer shipped in the Native payload: the loop runs in-process behind the
   // eval SDK the extension publishes. Answer with a named result instead of an ENOENT spawn failure.
   if (command === "ulw-loop") {
@@ -417,7 +426,7 @@ Options: --version, -v, --help, -p, --print, --mode <json|rpc>, --session <file>
 const HELP_WITHOUT_ENGINE = `Usage: omo [options] [message...]
        omo <command> [args]
 
-Some commands: setup, doctor, update, daemon, thread${SERVICE_ACCOUNTS_OPEN ? ", login, logout, whoami" : ""}
+Some commands: setup, doctor, update, daemon, routine, thread${SERVICE_ACCOUNTS_OPEN ? ", login, logout, whoami" : ""}
 
 The full command and option list, including what extensions add, needs the engine, which does
 not start while OMO_EXTRA_CA_CERTIFICATES is invalid. Fix or unset it, then run omo --help again.`
