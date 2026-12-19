@@ -1,0 +1,151 @@
+import { readFileSync, statSync } from "node:fs"
+import { setTimeout as sleep } from "node:timers/promises"
+import { escapeForDisplay } from "../display-escape.js"
+import { openStore } from "./store.js"
+import { example, describe, propose, style } from "./proposal.js"
+import { runOnce } from "./run.js"
+import { interactiveReview } from "./terminal.js"
+import { review } from "./review.js"
+
+const help = `omo routine — personal writing inbox (local export only)
+
+  example                              print a starter configuration
+  propose FILE                         save a disabled configuration for review
+  template VERSION                     share timing only, with neutral demo inputs
+  preview VERSION                      review settings and next 3 times
+  teach VERSION POSTS.json [--send-examples]
+  learn RUN [--send-examples]          propose a new guide from final edits
+  approve VERSION                      select for manual use
+  enable VERSION                       select and allow scheduling
+  pause                                disable timer and cancel in-flight work
+  status | tick | watch                inspect, poll once or poll every minute
+  prepare REQUEST                      freeze inputs for inspection without a model call
+  run REQUEST                          create or resume a manual run by unique name
+  inbox | history | show RUN           review packets and past decisions
+  review RUN                           read the draft alongside source evidence
+  packet RUN                           print editable JSON
+  edit RUN REVISION FILE               submit a complete replacement packet
+  reject RUN REVISION                  discard a draft
+  accept RUN REVISION --verified       confirm claims and save the local export
+  export RUN                           print accepted content
+  record RUN REVISION FILE             record final text, URL and metrics
+  purge --delete-local-data            erase this profile's local routine history
+
+Start offline with example, propose, approve and run. No posting or chat commands.`
+
+function jsonFile(path) {
+  if (!path || !statSync(path).isFile() || statSync(path).size > 5000000) throw Error("Expected a JSON file under 5 MB")
+  try {
+    return JSON.parse(readFileSync(path, "utf8"))
+  } catch {
+    throw Error("Could not read JSON file")
+  }
+}
+function number(id) {
+  if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) throw Error("Expected a positive numeric ID")
+  return Number(id)
+}
+
+async function dispatch(s, [verb, a, b, c, ...extra], provider) {
+  if (extra.length) throw Error("Unexpected arguments")
+  switch (verb) {
+    case "propose":
+      return propose(s, jsonFile(a), provider)
+    case "template": {
+      const { time, zone, weekdays } = s.version(number(a))
+      return { ...example, time, zone, weekdays }
+    }
+    case "preview":
+      return describe(s, number(a))
+    case "teach":
+      return style(s, verb, number(a), jsonFile(b), provider, c === "--send-examples")
+    case "learn":
+      return style(s, verb, number(a), null, provider, b === "--send-examples")
+    case "status":
+      return s.current() ?? { enabled: 0 }
+    case "enable":
+    case "approve":
+      if (b !== undefined) throw Error("Expected one version number")
+      return s.activate(number(a), verb === "enable")
+    case "pause":
+      return s.pause() ?? { enabled: 0 }
+    case "prepare":
+    case "run": {
+      if (!a || !/^[a-zA-Z0-9_.-]{1,80}$/.test(a)) throw Error("Give the run a short unique name")
+      return runOnce(s, "manual:" + a, { provider, prepare: verb === "prepare" })
+    }
+    case "tick": {
+      const key = s.due()
+      return key ? runOnce(s, key, { provider }) : { due: false }
+    }
+    case "history":
+      return s.history()
+    case "inbox":
+      return s.history().filter((r) => r.status === "review")
+    case "show":
+      return s.details(number(a))
+    case "packet": {
+      const r = s.get(number(a))
+      if (!r.packet) throw Error("No draft on this run")
+      return r.packet
+    }
+    case "accept":
+      if (c !== "--verified") throw Error("Review every claim and confirm with --verified")
+      return review(s, number(a), number(b), verb)
+    case "edit":
+    case "record":
+    case "reject":
+      return review(s, number(a), number(b), verb, verb === "reject" ? null : jsonFile(c))
+    case "export": {
+      const r = s.get(number(a))
+      if (r.status !== "exported") throw Error("Accept the revision before exporting")
+      return r.packet
+    }
+    case "purge":
+      if (a !== "--delete-local-data" || b !== undefined) throw Error("Confirm with purge --delete-local-data")
+      s.purge()
+      return { deleted: true }
+    default:
+      throw Error("Unknown command. See omo routine --help")
+  }
+}
+
+function print(result) {
+  process.stdout.write(escapeForDisplay(JSON.stringify(result, null, 2), { keepLineFeeds: true }) + "\n")
+}
+
+/** @param {() => Promise<unknown>} [provider] */
+export async function runRoutine(args, agentDir, provider = undefined) {
+  if (!args.length || ["help", "--help", "-h"].includes(args[0])) {
+    console.log(help)
+    return 0
+  }
+  if (args[0] === "example") {
+    print(example)
+    return 0
+  }
+  let s
+  try {
+    s = openStore(agentDir)
+    if (args[0] === "review") {
+      await interactiveReview(s, number(args[1]))
+      return 0
+    }
+    if (args[0] === "watch") {
+      while (s.current()?.enabled) {
+        const run = await dispatch(s, ["tick"], provider)
+        if (run.id) print({ id: run.id, status: run.status })
+        await sleep(60000)
+      }
+      return 0
+    }
+    const result = await dispatch(s, args, provider)
+    print(args[0] === "tick" && result.id ? { id: result.id, status: result.status } : result)
+    return result.status === "failed" ? 1 : 0
+  } catch (error) {
+    process.stderr.write("omo routine: " + escapeForDisplay(error.message) + "\n")
+    return 2
+  } finally {
+    s?.close()
+  }
+}

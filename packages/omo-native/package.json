@@ -38,6 +38,9 @@
   "dependencies": {
     "@code-yeongyu/senpi": "2026.12.19-12"
   },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "npm:@code-yeongyu/senpi-ai@2026.12.19-12"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/code-yeongyu/oh-my-openagent.git"

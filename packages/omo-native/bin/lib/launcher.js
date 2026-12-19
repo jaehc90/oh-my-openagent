@@ -142,6 +142,11 @@ export async function runLauncher(args = process.argv.slice(2)) {
   cleanupLegacyServiceCredentials(args)
   reportLegacyFlatAdoption()
   const command = args[0]
+  if (command === "routine") {
+    const { runRoutine } = await import("./routines/cli.js")
+    process.exitCode = await runRoutine(args.slice(1), canonicalAgentDir())
+    return
+  }
   // The toolkit CLI is no longer part of the Native payload; the loop is driven in-process by the
   // eval SDK the extension publishes. Report that plainly instead of failing on a missing file.
   if (command === "ulw-loop") {
