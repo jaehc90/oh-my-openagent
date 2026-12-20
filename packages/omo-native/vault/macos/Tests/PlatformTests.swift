@@ -3,7 +3,7 @@ import Foundation
 import LocalAuthentication
 import Security
 
-private final class FakeItems: ItemCalls {
+final class FakeItems: ItemCalls {
   var value: Data?
   var status = errSecSuccess
   var reads = 0
