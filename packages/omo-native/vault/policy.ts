@@ -74,8 +74,11 @@ export function createVault(db: DatabaseSync, host: Host) {
         const item = row("SELECT * FROM items WHERE item=? AND owner=?", key, s.owner)
         if (!item || item.policy !== "ask" || item.binding !== bindingDigest({ ...scope, client: s.client }))
           return refuse("policy")
-        if (s.interactive !== true || s.unlocked !== true || row("SELECT 1 FROM locks WHERE owner=?", s.owner))
+        if (s.unlocked !== true) {
+          ledger.invalidate(now, s.owner, null)
           return waiting
+        }
+        if (s.interactive !== true || row("SELECT 1 FROM locks WHERE owner=?", s.owner)) return waiting
         const generation = Number(item.generation)
         const fingerprint = digest([draft.digest, s.owner, s.client, s.session, generation, item.revision])
         // Attempts and content can change on retry. A dispatched logical run stays spent.
@@ -105,9 +108,14 @@ export function createVault(db: DatabaseSync, host: Host) {
           transition(now, id, "reviewing", "waiting")
           return waiting
         }
-        if (host.active(scope) !== true) return refuse("inactive")
-        if (Number(item.remaining) < 1) return refuse("budget")
-        if (host.available(scope.item, generation) !== true) return waiting
+        if (host.active(scope) !== true || Number(item.remaining) < 1) {
+          if (previous && previous.id === id) transition(now, id, String(previous.state), "cancelled")
+          return refuse(Number(item.remaining) < 1 ? "budget" : "inactive")
+        }
+        if (host.available(scope.item, generation) !== true) {
+          if (step === "approve") transition(now, id, "reviewing", "waiting")
+          return waiting
+        }
         if (step === "propose") {
           if (previous) return refuse("replay")
           write("INSERT INTO grants VALUES(?,?,?,?,?,?,'waiting')", id, key, run, fingerprint, now, now + 300000)

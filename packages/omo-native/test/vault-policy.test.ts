@@ -163,3 +163,33 @@ test("a second approval cannot overdraft the last call or reset quota by changin
   assert.equal(vault.runner.propose(other).status, "denied")
   assert.equal(state.bodies.length, 1)
 })
+
+test("an observed session lock invalidates approval even after the same session unlocks", async (t) => {
+  const { db, vault, state, setup, approved } = fixture()
+  t.after(() => db.close())
+  setup()
+  const id = await approved()
+  state.session.unlocked = false
+  assert.equal((await vault.runner.dispatch(id, raw)).status, "waiting")
+  state.session.unlocked = true
+  assert.equal((await vault.runner.dispatch(id, raw)).status, "denied")
+  assert.equal(state.bodies.length, 0)
+})
+
+test("storage lost during the prompt requires a fresh decision after recovery", async (t) => {
+  const { db, vault, state, setup } = fixture()
+  t.after(() => db.close())
+  setup()
+  const { id } = vault.runner.propose(raw)
+  assert.ok(id)
+  state.duringPrompt = () => {
+    state.available = false
+  }
+  assert.equal((await vault.owner.review(id, raw)).status, "waiting")
+  state.available = true
+  state.duringPrompt = () => {}
+  assert.equal((await vault.runner.dispatch(id, raw)).status, "denied")
+  assert.equal((await vault.owner.review(id, raw)).status, "approved")
+  assert.equal((await vault.runner.dispatch(id, raw)).status, "confirmed")
+  assert.equal(state.previews.length, 2)
+})

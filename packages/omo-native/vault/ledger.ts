@@ -123,5 +123,5 @@ export function createLedger(db: DatabaseSync, clock: () => number) {
       if (grant) transition(now, id, String(grant.state), "cancelled")
     })
   }
-  return { atomic, row, write, audit, transition, settings, lock, cancel }
+  return { atomic, row, write, audit, transition, settings, lock, cancel, invalidate }
 }
