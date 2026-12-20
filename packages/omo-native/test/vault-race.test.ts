@@ -4,7 +4,6 @@ import { once } from "node:events"
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { DatabaseSync } from "node:sqlite"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 import { fixture, raw } from "./vault-fixture.ts"
@@ -42,7 +41,7 @@ function worker(path: string) {
 test("two isolated processes race the same grant and a restart cannot repeat the operation", async (t) => {
   const home = mkdtempSync(join(tmpdir(), "vault-race-"))
   const path = join(home, "ledger.sqlite")
-  const { db, setup, approved } = fixture(new DatabaseSync(path))
+  const { db, setup, approved } = await fixture(path)
   t.after(() => rmSync(home, { recursive: true, force: true }))
   setup(2)
   const id = await approved()
@@ -55,7 +54,7 @@ test("two isolated processes race the same grant and a restart cannot repeat the
   } finally {
     for (const w of workers) w.stop()
   }
-  const next = fixture(new DatabaseSync(path))
+  const next = await fixture(path)
   try {
     assert.equal(next.db.prepare("SELECT remaining FROM items").get()?.remaining, 1)
     assert.equal(next.db.prepare("SELECT count(*) AS n FROM audit WHERE outcome='unknown'").get()?.n, 1)
@@ -67,7 +66,7 @@ test("two isolated processes race the same grant and a restart cannot repeat the
 })
 
 test("a missing audit write rolls back the reservation before any send", async (t) => {
-  const { db, vault, state, setup, approved } = fixture()
+  const { db, vault, state, setup, approved } = await fixture()
   t.after(() => db.close())
   setup(1)
   const id = await approved()
@@ -84,7 +83,7 @@ test("lost, malformed and credential-bearing responses remain spent after restar
   t.after(() => rmSync(home, { recursive: true, force: true }))
   for (const mode of ["timeout", "echo", "malformed", "usage", "receipt"]) {
     const path = join(home, mode + ".sqlite")
-    const { db, vault, setup, approved, state, leaked } = fixture(new DatabaseSync(path))
+    const { db, vault, setup, approved, state, leaked } = await fixture(path)
     setup()
     const id = await approved()
     state.mode = mode
@@ -96,7 +95,7 @@ test("lost, malformed and credential-bearing responses remain spent after restar
     assert.deepEqual(result, { status: "unknown" })
     assert.equal(state.bodies.length, 1)
     db.close()
-    const next = fixture(new DatabaseSync(path))
+    const next = await fixture(path)
     try {
       assert.equal(next.db.prepare("SELECT state FROM grants").get()?.state, "unknown")
       assert.equal(next.db.prepare("SELECT remaining FROM items").get()?.remaining, 1)

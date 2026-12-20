@@ -4,7 +4,7 @@ import { fixture, binding, raw } from "./vault-fixture.ts"
 import { proposal } from "./vault-input.ts"
 
 test("default Never, unattended and unavailable prompts cannot dispatch", async (t) => {
-  const { db, vault, state } = fixture()
+  const { db, vault, state } = await fixture()
   t.after(() => db.close())
   const { runner, owner } = vault
   assert.deepEqual(Object.keys(runner).sort(), ["dispatch", "propose"])
@@ -28,7 +28,7 @@ test("default Never, unattended and unavailable prompts cannot dispatch", async 
 })
 
 test("only the precise owner, client, session and frozen proposal can consume the approval", async (t) => {
-  const { db, vault, state, setup, approved, leaked } = fixture()
+  const { db, vault, state, setup, approved, leaked } = await fixture()
   t.after(() => db.close())
   setup()
   const id = await approved()
@@ -81,7 +81,7 @@ test("check expiry, pause, lock, rotation and revocation again before sending", 
     "cancel",
     "scheduled",
   ]) {
-    const { db, vault, state, setup, approved } = fixture()
+    const { db, vault, state, setup, approved } = await fixture()
     t.after(() => db.close())
     setup()
     const id = await approved()
@@ -126,7 +126,7 @@ test("check expiry, pause, lock, rotation and revocation again before sending", 
 })
 
 test("revocation while the trusted prompt is open wins", async (t) => {
-  const { db, vault, state, setup } = fixture()
+  const { db, vault, state, setup } = await fixture()
   t.after(() => db.close())
   setup()
   const { id } = vault.runner.propose(raw)
@@ -140,7 +140,7 @@ test("revocation while the trusted prompt is open wins", async (t) => {
 })
 
 test("concurrent reviews cannot open two prompts for one request", async (t) => {
-  const { db, vault, state, setup } = fixture()
+  const { db, vault, state, setup } = await fixture()
   t.after(() => db.close())
   setup()
   const { id } = vault.runner.propose(raw)
@@ -151,7 +151,7 @@ test("concurrent reviews cannot open two prompts for one request", async (t) => 
 })
 
 test("a second approval cannot overdraft the last call or reset quota by changing policy", async (t) => {
-  const { db, vault, state, setup, approved } = fixture()
+  const { db, vault, state, setup, approved } = await fixture()
   t.after(() => db.close())
   setup(1)
   const other = JSON.stringify({ ...proposal(), run: 43 })
@@ -165,7 +165,7 @@ test("a second approval cannot overdraft the last call or reset quota by changin
 })
 
 test("an observed session lock invalidates approval even after the same session unlocks", async (t) => {
-  const { db, vault, state, setup, approved } = fixture()
+  const { db, vault, state, setup, approved } = await fixture()
   t.after(() => db.close())
   setup()
   const id = await approved()
@@ -177,7 +177,7 @@ test("an observed session lock invalidates approval even after the same session 
 })
 
 test("storage lost during the prompt requires a fresh decision after recovery", async (t) => {
-  const { db, vault, state, setup } = fixture()
+  const { db, vault, state, setup } = await fixture()
   t.after(() => db.close())
   setup()
   const { id } = vault.runner.propose(raw)

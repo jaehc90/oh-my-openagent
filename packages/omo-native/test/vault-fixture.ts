@@ -1,5 +1,4 @@
 import { createTestConnector } from "./vault-connector.ts"
-import { DatabaseSync } from "node:sqlite"
 import { createVault, type Session } from "../vault/policy.ts"
 import { proposal } from "./vault-input.ts"
 
@@ -14,7 +13,9 @@ export const binding = {
   client: "native-1",
 } as const
 
-export function fixture(db = new DatabaseSync(":memory:")) {
+export async function fixture(path = ":memory:") {
+  const { DatabaseSync } = await import("node:sqlite")
+  const db = new DatabaseSync(path)
   const session: Session = {
     owner: "owner-1",
     client: "native-1",
