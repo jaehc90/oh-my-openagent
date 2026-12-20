@@ -29,5 +29,6 @@ func temporary(_ body: (URL) throws -> Void) throws {
 struct TestMain {
   static func main() throws {
     try storageTests()
+    try brokerTests()
   }
 }
