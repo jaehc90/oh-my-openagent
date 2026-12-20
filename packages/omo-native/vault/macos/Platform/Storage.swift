@@ -2,10 +2,6 @@ import CryptoKit
 import Darwin
 import Foundation
 
-enum VaultError: Error {
-  case locked, unavailable, invalid, denied, expired
-}
-
 // The platform owns only the current unlock key. Never create on a failed unlock.
 protocol KeyProtection: AnyObject {
   func finish()
@@ -13,7 +9,7 @@ protocol KeyProtection: AnyObject {
   func commit(_ key: SymmetricKey, creating: Bool) throws
 }
 
-final class Storage {
+final class Storage: VaultPersistence {
   private let keys: KeyProtection
   private let directory: URL
   private let lock: Int32

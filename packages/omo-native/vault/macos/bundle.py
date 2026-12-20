@@ -30,7 +30,7 @@ binary = contents / "MacOS" / "OmOVault"
 binary.parent.mkdir(parents=True)
 team_file = stage / "Team.swift"
 team_file.write_text(f'let signingTeam = "{team}"\n')
-sources = [p for folder in ("Core", "Platform", "App") for p in sorted(Path(folder).glob("*.swift"))]
+sources = [p for folder in ("../shared", "Platform", "App") for p in sorted(Path(folder).glob("*.swift"))]
 run(["xcrun", "swiftc", "-swift-version", "6", "-parse-as-library", "-warnings-as-errors",
      "-module-cache-path", build / "swift-cache", *sources, team_file, "-o", binary], check=True)
 

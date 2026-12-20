@@ -13,7 +13,7 @@ private struct Snapshot: Codable {
 }
 
 final class Broker {
-  private let storage: Storage
+  private let storage: any VaultPersistence
   private let clock: () -> TimeInterval
   private var session: UUID?
   private var catalog: [Item] = []
@@ -21,7 +21,8 @@ final class Broker {
   private var pending: Review?
 
   init(
-    storage: Storage, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    storage: any VaultPersistence,
+    clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
   ) {
     self.storage = storage
     self.clock = clock
