@@ -1,4 +1,10 @@
-# Native vault policy prototype
+# Native vault prototypes
+
+**Phase 2 is experimental.** The [macOS owner app](vault/macos/README.md) encrypts items inside
+OmO Vault. The Keychain holds the current device unlock key. Owner authentication and permission
+to use a credential are independent. Only synthetic offline trials are supported.
+
+## Phase 1 policy reference
 
 Phase 1 of the [fork's vault plan](https://github.com/jaehc90/oh-my-openagent/pull/2)
 is an executable specification for one interactive operation, `editor.draft`.
@@ -53,10 +59,9 @@ interface and database private. An interpreter, a copied database and a process 
 to the same files establish no authenticated identity. The database contains digests and
 metadata in plaintext. It is neither a credential store nor tamper resistant.
 
-Phase 2 needs a signed macOS broker, authenticated handoff, dedicated device-local Keychain
-access, OS-mediated confirmation and tests on a Mac for replacement, lock and reboot.
-The host must signal locks, issue fresh session IDs, enforce transport deadlines and serialize
-lease changes with authorization. The OmO sign-in helper returns item values to its caller,
-so it cannot serve as the agent-facing vault. No signing identity or entitlement is configured
-by this change. Live routine integration, audit retention, unattended access and browser
-sign-in remain later phases.
+The native prototype uses a separate encrypted store. It does not trust the Phase 1 SQLite
+ledger or the routine directory. The macOS app originates its own offline test request.
+It has no inbound client protocol or network entitlement. Connecting a real routine requires
+the signed-Mac checks in the app guide and authenticated handoff in Phase 3. No change to
+OmO account sign-in, the routine launcher, its environment key or its publishing decisions
+is included here.
