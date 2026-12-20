@@ -31,5 +31,6 @@ struct TestMain {
     try storageTests()
     try brokerTests()
     try platformTests()
+    try actionTests()
   }
 }

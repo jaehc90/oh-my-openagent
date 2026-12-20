@@ -29,6 +29,7 @@ struct Item: Codable {
 
 struct Event: Codable {
   enum Outcome: String, Codable { case enrolled, rotated, deleted, never, ask, simulated, declined }
+  var id = UUID()
   let at: Date
   let item: UUID
   let outcome: Outcome

@@ -43,17 +43,22 @@ private final class FakeItems: ItemCalls {
 func platformTests() throws {
   let calls = FakeItems()
   let store = DeviceKeychain(team: "TESTTEAM01", items: calls)
+  func unlock() throws -> SymmetricKey {
+    store.prepared = LAContext()
+    return try store.unlock()
+  }
+  try refused { _ = try store.unlock() }
   let first = SymmetricKey(size: .bits256)
   try store.commit(first, creating: true)
   try check(calls.value?.count == 32)
-  try check(try store.unlock() == first)
+  try check(try unlock() == first)
   let next = SymmetricKey(size: .bits256)
   try store.commit(next, creating: false)
-  try check(try store.unlock() == next)
+  try check(try unlock() == next)
   calls.status = errSecInteractionNotAllowed
   try refused { try store.commit(first, creating: false) }
   calls.status = errSecSuccess
-  try check(try store.unlock() == next)
+  try check(try unlock() == next)
   store.finish()
   try refused { try store.commit(first, creating: false) }
   for status in [
@@ -61,11 +66,11 @@ func platformTests() throws {
     errSecMissingEntitlement,
   ] {
     calls.status = status
-    try refused { _ = try store.unlock() }
+    try refused { _ = try unlock() }
   }
   calls.status = errSecSuccess
   calls.value = Data([1])
-  try refused { _ = try store.unlock() }
+  try refused { _ = try unlock() }
   try check(calls.valid && calls.updates == 2 && calls.adds == 1)
   try refused { try Trust.verify(team: "TESTTEAM01") }
   let app = "TESTTEAM01.com.jaehc90.omo.vault"

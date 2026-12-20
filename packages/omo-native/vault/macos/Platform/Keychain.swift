@@ -28,7 +28,7 @@ final class DeviceKeychain: KeyProtection {
   private let base: Attributes
   private let items: ItemCalls
   private var authorization: LAContext?
-  var reason = "Unlock OmO Vault on this Mac"
+  var prepared: LAContext?
 
   init(team: String, items: ItemCalls = SystemItems()) {
     self.items = items
@@ -49,9 +49,8 @@ final class DeviceKeychain: KeyProtection {
 
   func unlock() throws -> SymmetricKey {
     finish()
-    let context = LAContext()
-    context.localizedReason = reason
-    context.touchIDAuthenticationAllowableReuseDuration = 0
+    guard let context = prepared else { throw VaultError.locked }
+    prepared = nil
     var query = base
     query[kSecUseAuthenticationContext] = context
     query[kSecReturnData] = true
