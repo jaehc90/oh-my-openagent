@@ -8,6 +8,7 @@ enum VaultError: Error {
 
 // The platform owns only the current unlock key. Never create on a failed unlock.
 protocol KeyProtection: AnyObject {
+  func finish()
   func unlock() throws -> SymmetricKey
   func commit(_ key: SymmetricKey, creating: Bool) throws
 }
@@ -39,6 +40,11 @@ final class Storage {
     let hash = key.withUnsafeBytes { SHA256.hash(data: $0) }
     return directory.appendingPathComponent(
       hash.map { String(format: "%02x", $0) }.joined() + ".vault")
+  }
+
+  func finish() {
+    keys.finish()
+    previous = nil
   }
 
   func read() throws -> Data {

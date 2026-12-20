@@ -30,5 +30,6 @@ struct TestMain {
   static func main() throws {
     try storageTests()
     try brokerTests()
+    try platformTests()
   }
 }

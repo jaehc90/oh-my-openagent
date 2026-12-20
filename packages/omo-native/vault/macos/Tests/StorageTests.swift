@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 
 final class MemoryKeys: KeyProtection {
+  func finish() {}
   var key: SymmetricKey?
   var unavailable = false
   var rejectWrite = false

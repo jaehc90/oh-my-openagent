@@ -28,6 +28,7 @@ final class Broker {
   }
 
   func lock() {
+    storage.finish()
     session = nil
     pending = nil
     catalog = []
@@ -41,6 +42,7 @@ final class Broker {
 
   func unlock() throws {
     lock()
+    defer { storage.finish() }
     let current = try load()
     session = UUID()
     refresh(current)
@@ -83,6 +85,7 @@ final class Broker {
   ) throws {
     guard let active = session else { throw VaultError.locked }
     pending = nil
+    defer { storage.finish() }
     do {
       var snapshot = try load()
       guard session == active else { throw VaultError.locked }
