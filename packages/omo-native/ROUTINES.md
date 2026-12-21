@@ -88,6 +88,8 @@ no live connection, so those requests stay queued. Treat remote cancellation as 
 until acknowledged and revoke in the owner app when needed.
 
 See [the vault test guide](VAULT.md) for the separate-process approval and export exercise.
+The [restricted scheduling pilot](VAULT.md#phase-5-restricted-schedule-pilot) runs only with
+a synthetic host and a virtual clock. Routine timers cannot authorize a vault operation.
 
 ## Configure a real routine
 
