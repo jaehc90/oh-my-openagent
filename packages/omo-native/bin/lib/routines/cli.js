@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from "node:fs"
 import { setTimeout as sleep } from "node:timers/promises"
 import { escapeForDisplay } from "../display-escape.js"
+import { vaultExample } from "./vault-binding.js"
 import { openStore } from "./store.js"
 import { example, describe, propose, style } from "./proposal.js"
 import { runOnce } from "./run.js"
@@ -9,7 +10,7 @@ import { review } from "./review.js"
 
 const help = `omo routine — personal writing inbox (local export only)
 
-  example                              print a starter configuration
+  example [--vault]                    print a demo or manual vault configuration
   propose FILE                         save a disabled configuration for review
   template VERSION                     share timing only, with neutral demo inputs
   preview VERSION                      review settings and next 3 times
@@ -121,7 +122,11 @@ export async function runRoutine(args, agentDir, provider = undefined) {
     return 0
   }
   if (args[0] === "example") {
-    print(example)
+    if (args.length > 1 && (args.length !== 2 || args[1] !== "--vault")) {
+      process.stderr.write("omo routine: expected example [--vault]\n")
+      return 2
+    }
+    print(args[1] === "--vault" ? { ...example, ...vaultExample } : example)
     return 0
   }
   let s

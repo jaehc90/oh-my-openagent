@@ -34,6 +34,7 @@ export async function runOnce(store, key, { read, provider, prepare = false } = 
     if (config.feeds.length && missing.length === config.feeds.length)
       return finish({ status: "failed", reason: "All feeds failed", missing })
     if (prepare) return finish({ status: "prepared", inputs, guide: config.guide, audience: config.audience })
+    if (config.vault) return finish({ status: "waiting", inputs, reason: "Vault unavailable" })
     failure = "Missing editor credentials"
     const complete = editorModel(config.model, usage, provider, { beforeSend: () => store.assertActive(lease) })
     failure = "Editor failed or returned an invalid packet"

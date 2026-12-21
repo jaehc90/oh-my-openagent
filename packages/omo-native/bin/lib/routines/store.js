@@ -4,7 +4,8 @@ import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { occurrences } from "./schedule.js"
 
-export const skillVersion = "brief-1"
+import { skillFor } from "./vault-binding.js"
+export { legacySkill as skillVersion } from "./vault-binding.js"
 const leaseMs = 180000
 
 // A private OS account owns one routine. No application-level owner selector.
@@ -44,8 +45,9 @@ export function openStore(agentDir) {
   }
   function version(id) {
     const v = row("SELECT * FROM versions WHERE id=?", id)
-    if (!v || v.skill !== skillVersion) throw Error("Propose a new version with the current skill first")
-    return JSON.parse(v.body)
+    const config = v && JSON.parse(v.body)
+    if (!config || v.skill !== skillFor(config)) throw Error("Propose a new version with the current skill first")
+    return config
   }
   function get(id) {
     const r = row("SELECT id,request,version,status,created,body FROM runs WHERE id=?", id)
@@ -78,11 +80,11 @@ export function openStore(agentDir) {
     version,
     propose: (config) =>
       Number(
-        write("INSERT INTO versions(body,skill) VALUES(?,?)", JSON.stringify(config), skillVersion).lastInsertRowid,
+        write("INSERT INTO versions(body,skill) VALUES(?,?)", JSON.stringify(config), skillFor(config)).lastInsertRowid,
       ),
     activate: (id, enabled, now = Date.now()) =>
       atomic(() => {
-        version(id)
+        if (version(id).vault && enabled) throw Error("Vault drafts require manual approval")
         const old = current()
         if (old?.version === id && old.enabled === Number(enabled)) return old
         cancel()
@@ -99,7 +101,9 @@ export function openStore(agentDir) {
       atomic(() => {
         const cfg = current()
         if (!cfg?.enabled) return null
-        const times = occurrences(version(cfg.version), cfg.cursor, now)
+        const config = version(cfg.version)
+        if (config.vault) throw Error("Vault drafts require manual approval")
+        const times = occurrences(config, cfg.cursor, now)
         if (times.length)
           write(
             "UPDATE runs SET status='skipped',token=NULL,body=? WHERE request LIKE 'scheduled:%' AND (status='queued' OR (status='running' AND expires<=?))",
@@ -148,6 +152,7 @@ export function openStore(agentDir) {
         }
         const token = randomUUID()
         const config = version(r.version)
+        if (config.vault && !key.startsWith("manual:")) throw Error("Vault drafts require manual approval")
         write(
           "UPDATE runs SET token=?,expires=?,attempts=attempts+1,status='running' WHERE id=?",
           token,
