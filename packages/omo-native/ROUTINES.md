@@ -76,6 +76,17 @@ writing_inbox pause
 - `pause` cancels local waiting work. It cannot recall a dispatched request. Scheduling,
   instruction-based planning, teaching and learning are disabled for vault versions.
 
+For recovery, `inbox --vault` lists recent pending, uncertain, denied, failed and review
+runs without source text. Use `show RUN` privately to inspect a particular run.
+
+Pausing or replacing an active vault version queues cancellation for that binding.
+`purge --delete-local-data` deletes routine drafts and history and queues detachment of
+all vault bindings. Neither action deletes the vault credential. If the broker is offline,
+`pendingCancellations` reports the outstanding count. Only digests, cancellation kinds
+and request IDs remain in the queue after purge. Use `vault-sync` to retry. The preview has
+no live connection, so those requests stay queued. Treat remote cancellation as unconfirmed
+until acknowledged and revoke in the owner app when needed.
+
 See [the vault test guide](VAULT.md) for the separate-process approval and export exercise.
 
 ## Configure a real routine

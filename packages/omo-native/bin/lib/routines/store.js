@@ -1,3 +1,4 @@
+import { cleanupQueue } from "./vault-cleanup.js"
 import { randomUUID } from "node:crypto"
 import { mkdirSync, lstatSync } from "node:fs"
 import { join } from "node:path"
@@ -57,7 +58,9 @@ export function openStore(agentDir) {
     return { ...JSON.parse(body), ...metadata }
   }
   const current = () => row("SELECT version,enabled,cursor FROM active")
+  const cleanup = cleanupQueue(db)
   function cancel() {
+    cleanup.enqueue("pause")
     vault.cancelPending()
     write(
       "UPDATE runs SET status='cancelled',token=NULL,body=? WHERE status IN ('running','queued','prepared')",
@@ -85,6 +88,7 @@ export function openStore(agentDir) {
   const vault = vaultQueue(db, atomic, save)
   vault.recover(Date.now())
   return {
+    cleanup,
     beginDispatch: vault.beginDispatch,
     vaultActivity: vault.vaultActivity,
     vaultStatus: vault.vaultStatus,
@@ -253,8 +257,9 @@ export function openStore(agentDir) {
           return { ...r, revision, reason, missing: missing?.length, usage, durationMs }
         }),
     purge: () =>
-      atomic(() =>
-        db.exec("DELETE FROM active;DELETE FROM versions;DELETE FROM runs;DELETE FROM revisions;DELETE FROM events;"),
-      ),
+      atomic(() => {
+        cleanup.enqueue("purge")
+        db.exec("DELETE FROM active;DELETE FROM versions;DELETE FROM runs;DELETE FROM revisions;DELETE FROM events;")
+      }),
   }
 }

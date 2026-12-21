@@ -81,7 +81,7 @@ test(
         }
         frames++
         const wire = line.slice(6)
-        const reply = await handleVaultFrame(vault.runner, wire)
+        const reply = await handleVaultFrame(vault.runner, wire, vault.lifecycle)
         assert.ok(!leaked(wire + reply))
         const { id } = JSON.parse(reply)
         if (id) pending = { id, raw: JSON.stringify(JSON.parse(wire).request) }
@@ -146,6 +146,12 @@ test(
     assert.equal(events[0].kind, "draft")
     assert.doesNotMatch(JSON.stringify(events), /account-1|item-100|Example|payload/)
     assert.equal(state.bodies.length, 2)
+    assert.ok((await cli("inbox --vault")).some((r: { status: string }) => r.status === "unknown"))
+    await cli("pause")
+    assert.equal(vault.owner.activity()[0].outcome, "pause")
+    await cli("purge --delete-local-data")
+    assert.equal(vault.owner.activity()[0].outcome, "purge")
+    assert.deepEqual(await cli("history"), [])
     assert.ok(!leaked(JSON.stringify(state)))
     assert.ok(state.bodies.at(-1) === state.previews.at(-1))
     for (const entry of readdirSync(home, { recursive: true, withFileTypes: true })) {

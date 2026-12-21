@@ -23,6 +23,8 @@ const help = `omo routine — personal writing inbox (local export only)
   prepare REQUEST                      freeze inputs for inspection without a model call
   run REQUEST                          start a manual run or return its existing status
   resume REQUEST                       recheck one waiting vault request
+  vault-sync                           retry queued broker cancellations
+  inbox --vault                        list vault work needing attention
   vault-status | vault-activity         inspect pending work or recent local vault events
   inbox | history | show RUN           review packets and past decisions
   review RUN                           read the draft alongside source evidence
@@ -72,6 +74,9 @@ async function dispatch(s, [verb, a, b, c, ...extra], provider, exchange) {
       return s.activate(number(a), verb === "enable")
     case "pause":
       return s.pause() ?? { enabled: 0 }
+    case "vault-sync":
+      if (a !== undefined) throw Error("Unexpected arguments")
+      return { pendingCancellations: await s.cleanup.flush(exchange) }
     case "vault-status":
     case "vault-activity":
       if (a !== undefined) throw Error("Unexpected arguments")
@@ -90,6 +95,7 @@ async function dispatch(s, [verb, a, b, c, ...extra], provider, exchange) {
     case "history":
       return s.history()
     case "inbox":
+      if (a === "--vault" && b === undefined) return s.vaultStatus(true)
       return s.history().filter((r) => r.status === "review")
     case "show":
       return s.details(number(a))
@@ -156,6 +162,10 @@ export async function runRoutine(args, agentDir, provider = undefined, exchange 
       return 0
     }
     const result = await dispatch(s, args, provider, exchange)
+    if (["pause", "approve", "enable", "purge", "vault-status"].includes(args[0]) && s.cleanup.remaining()) {
+      const remaining = args[0] === "vault-status" ? s.cleanup.remaining() : await s.cleanup.flush(exchange)
+      if (remaining) result.pendingCancellations = remaining
+    }
     if (["run", "resume", "prepare"].includes(args[0]) && result.pending) {
       const { id, version, status, reason } = result
       print({ id, version, status, reason })

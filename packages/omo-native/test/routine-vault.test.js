@@ -162,3 +162,31 @@ test("a request exceeding the broker byte limit never enters the transport", asy
   assert.equal((await run()).status, "denied")
   assert.equal(frames.length, 0)
 })
+
+test("offline purge keeps only a hashed target until a matching acknowledgement", async (t) => {
+  const { run, store, home } = fixture(t)
+  await run()
+  store.pause()
+  store.purge()
+  assert.deepEqual(store.history(), [])
+  assert.equal(await store.cleanup.flush(undefined), 1)
+  const other = openStore(home)
+  try {
+    const frames = []
+    const exchange = async (wire) => {
+      frames.push(JSON.parse(wire))
+      return JSON.stringify({
+        protocol: 1,
+        correlation: frames.length === 1 ? randomUUID() : frames[1].correlation,
+        status: "cancelled",
+      })
+    }
+    assert.equal(await other.cleanup.flush(exchange), 1)
+    assert.equal(await other.cleanup.flush(exchange), 0)
+    assert.equal(frames[0].kind, "purge")
+    assert.doesNotMatch(JSON.stringify(frames), /account-1|item-100|morning|product managers/)
+    assert.equal(store.cleanup.remaining(), 0)
+  } finally {
+    other.close()
+  }
+})
