@@ -1,3 +1,5 @@
+import { lifecycle, type VerifyReceipt } from "./lifecycle.ts"
+import { suggestion } from "./operations.ts"
 import { randomUUID } from "node:crypto"
 import type { DatabaseSync } from "node:sqlite"
 import { validatePacket } from "../bin/lib/routines/editor.js"
@@ -19,7 +21,13 @@ type Host = {
   active: (scope: FrozenDraft["scope"]) => boolean
   available: (item: string, generation: number) => boolean
   confirm: (preview: FrozenDraft & { expires: number }) => Promise<boolean | undefined>
-  send: (item: string, generation: number, call: FrozenDraft["call"]) => Promise<{ packet: unknown; tokens: number }>
+  verifyReceipt?: VerifyReceipt
+  send: (
+    item: string,
+    generation: number,
+    call: FrozenDraft["call"],
+    grant: string,
+  ) => Promise<{ packet: unknown; tokens: number }>
 }
 type Decision = { status: "waiting" | "approved" | "denied"; id?: string }
 const denied: Decision = Object.freeze({ status: "denied" })
@@ -35,9 +43,11 @@ export function createVault(db: DatabaseSync, host: Host) {
       throw Error("Session unavailable")
     return { ...s, owner: digest(s.owner) }
   }
+  const life = lifecycle(db, ledger, identity, owner, host.verifyReceipt)
   function owner() {
     const s = identity()
-    if (s.interactive !== true || s.unlocked !== true) throw Error("Owner unavailable")
+    if (s.interactive !== true || s.unlocked !== true || row("SELECT 1 FROM locks WHERE owner=?", s.owner))
+      throw Error("Owner unavailable")
     return s.owner
   }
   function enroll(binding: Binding, calls: number) {
@@ -51,6 +61,7 @@ export function createVault(db: DatabaseSync, host: Host) {
         bindingDigest(binding),
         calls,
       )
+      life.register(binding)
       audit(now, key, "enrolled")
     })
   }
@@ -65,7 +76,7 @@ export function createVault(db: DatabaseSync, host: Host) {
     try {
       return atomic((now) => {
         const refuse = (reason: Parameters<typeof audit>[4]) => {
-          audit(now, null, "denied", null, reason)
+          audit(now, identity().owner, "denied", null, reason, draft?.scope.operation)
           return denied
         }
         if (!draft) return refuse("invalid")
@@ -73,7 +84,17 @@ export function createVault(db: DatabaseSync, host: Host) {
         const { scope } = draft
         const key = digest(scope.item)
         const item = row("SELECT * FROM items WHERE item=? AND owner=?", key, s.owner)
-        if (!item || item.policy !== "ask" || item.binding !== bindingDigest({ ...scope, client: s.client }))
+        if (
+          !item ||
+          !row("SELECT 1 FROM targets WHERE item=?", key) ||
+          item.policy !== "ask" ||
+          item.binding !== bindingDigest({ ...scope, client: s.client })
+        )
+          return refuse("policy")
+        if (
+          scope.operation !== "editor.draft" &&
+          !row("SELECT 1 FROM permissions WHERE item=? AND operation=?", key, scope.operation)
+        )
           return refuse("policy")
         if (s.unlocked !== true) {
           ledger.invalidate(now, s.owner, null)
@@ -128,7 +149,8 @@ export function createVault(db: DatabaseSync, host: Host) {
         if (step === "propose") {
           if (previous) return refuse("replay")
           write("INSERT INTO grants VALUES(?,?,?,?,?,?,'waiting')", id, key, run, fingerprint, now, now + 300000)
-          audit(now, id, "waiting")
+          write("INSERT INTO operations VALUES(?,?)", id, scope.operation)
+          audit(now, id, "waiting", null, null, scope.operation)
           return { status: "waiting", id }
         }
         if (step === "preview") {
@@ -166,12 +188,15 @@ export function createVault(db: DatabaseSync, host: Host) {
     if (!draft || reservation.generation === undefined) return reservation
     // There is no await between the durable reservation and initiating the call.
     try {
-      const { packet, tokens } = await host.send(draft.scope.item, reservation.generation, draft.call)
+      const { packet, tokens } = await host.send(draft.scope.item, reservation.generation, draft.call, id)
       if (!Number.isSafeInteger(tokens) || tokens < 0 || tokens > 100000) return unknown
-      const validated = validatePacket(
-        packet,
-        draft.sources.map((id) => ({ id })),
-      )
+      const validated =
+        draft.scope.operation !== "editor.draft"
+          ? suggestion(draft.scope.operation, packet)
+          : validatePacket(
+              packet,
+              draft.sources.map((id) => ({ id })),
+            )
       atomic((now) => transition(now, id, "unknown", "confirmed", tokens))
       return { status: "confirmed" as const, packet: validated, tokens }
     } catch {
@@ -179,15 +204,21 @@ export function createVault(db: DatabaseSync, host: Host) {
     }
   }
   return {
+    lifecycle: { stop: life.stop },
     runner: { propose: (raw: string): Decision => check("propose", freezeDraft(raw), randomUUID()), dispatch },
     owner: {
+      ...life.owner,
       enroll,
       review,
       configure: (id: string, mode: "ask" | "never") => ledger.settings(owner(), digest(id), mode),
       rotate: (id: string) => ledger.settings(owner(), digest(id), "rotate"),
       cancel: (id: string) => ledger.cancel(owner(), id),
       lock: () => ledger.lock(owner(), true),
-      unlock: () => ledger.lock(owner(), false),
+      unlock: () => {
+        const s = identity()
+        if (s.interactive !== true || s.unlocked !== true) throw Error("Owner unavailable")
+        ledger.lock(s.owner, false)
+      },
     },
   }
 }

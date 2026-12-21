@@ -16,6 +16,9 @@ export function bindingDigest(b: Binding) {
 }
 
 type Outcome =
+  | "bound"
+  | "pause"
+  | "purge"
   | "enrolled"
   | "ask"
   | "never"
@@ -72,13 +75,21 @@ export function createLedger(db: DatabaseSync, clock: () => number) {
     outcome: Outcome,
     tokens: number | null = null,
     reason: "invalid" | "policy" | "replay" | "mismatch" | "inactive" | "budget" | null = null,
+    operation = "editor.draft",
   ) {
-    if (write("INSERT INTO audit VALUES(?,?,'editor.draft',?,?,?)", now, ref, outcome, tokens, reason) !== 1)
+    if (write("INSERT INTO audit VALUES(?,?,?,?,?,?)", now, ref, operation, outcome, tokens, reason) !== 1)
       throw Error("Audit unavailable")
   }
   function transition(now: number, id: string, from: string, to: Outcome, tokens: number | null = null) {
     if (write("UPDATE grants SET state=? WHERE id=? AND state=?", to, id, from) !== 1) throw Error("Stale state")
-    audit(now, id, to, tokens)
+    audit(
+      now,
+      id,
+      to,
+      tokens,
+      null,
+      String(row("SELECT operation FROM operations WHERE id=?", id)?.operation ?? "editor.draft"),
+    )
   }
   function invalidate(now: number, owner: string, item: string | null) {
     const grants = db
@@ -101,6 +112,7 @@ export function createLedger(db: DatabaseSync, clock: () => number) {
       )
       if (updated !== 1) throw Error("No matching item")
       invalidate(now, owner, item)
+      if (change !== "ask") write("DELETE FROM permissions WHERE item=?", item)
       audit(now, item, change)
     })
   }
@@ -109,7 +121,7 @@ export function createLedger(db: DatabaseSync, clock: () => number) {
       if (locked) write("INSERT OR IGNORE INTO locks VALUES(?)", owner)
       else write("DELETE FROM locks WHERE owner=?", owner)
       invalidate(now, owner, null)
-      audit(now, null, locked ? "lock" : "unlock")
+      audit(now, owner, locked ? "lock" : "unlock")
     })
   }
   function cancel(owner: string, id: string) {
