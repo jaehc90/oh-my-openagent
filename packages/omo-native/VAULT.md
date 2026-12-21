@@ -9,16 +9,39 @@ to use a credential are independent. Only synthetic offline trials are supported
 Phase 1 of the [fork's vault plan](https://github.com/jaehc90/oh-my-openagent/pull/2)
 is an executable specification for one interactive operation, `editor.draft`.
 The policy and synthetic connector run from this checkout only. They are outside the
-published launcher and plugin. No vault command, Keychain access or provider call is enabled.
-[Writing routines](ROUTINES.md) still use the offline demo or their existing environment key.
+published launcher and plugin. The routine client can park a manual request locally.
+It has no live broker transport, vault Keychain access or vault provider connection.
+
+## Phase 3 manual draft preview
+
+[Writing routines](ROUTINES.md#try-a-manual-vault-request) can opt into a new skill
+(`brief-vault-1`) with a paired model marker and versioned binding. Older launchers reject
+these versions. The binding carries opaque IDs. Routine SQLite still contains private inputs
+and drafts. Keep its directory private. Its contents cannot establish authority.
+
+Both Native entry points use the same [client](bin/lib/routines/vault-client.js).
+The [reference handler](vault/handoff.ts) accepts only a proposal or a dispatch request.
+Each frame has a version and a fresh correlation ID. Only the trusted host supplies identity,
+session, approval and transport. The runner retains a digest, frozen inputs and an optional
+request reference across invocations. The broker independently checks the exact request.
+The runner records dispatch before delivery and validates the returned packet again.
+An interrupted dispatch becomes unknown on lease expiry. Local activity cannot confirm spend.
+
+The [integration test](test/vault-routine.test.ts) runs the launcher in child processes with
+a test-only pipe. The parent owns the synthetic connector and handles approval separately.
+The Bun test also invokes the compiled entry function from source. It exercises denial,
+revocation, a killed launcher after delivery, one reviewed export and duplicate suppression.
+The canary scan covers test frames, launch environment, model inputs, output, diagnostics
+and temporary files. OS crash reports, production telemetry and a signed binary are untested.
+The shipped launcher has no flag, address or environment setting for a broker.
 
 ## Exercise the prototype
 
 From the repository root with the locked workspace dependencies installed, run
 
 ```sh
-node --test packages/omo-native/test/vault*.test.ts
-bun test packages/omo-native/test/vault*.test.ts
+node --test packages/omo-native/test/vault*.test.ts packages/omo-native/test/routine*.test.js
+bun test packages/omo-native/test/vault*.test.ts packages/omo-native/test/routine*.test.js
 bun check --no-script --all -p packages/omo-native/tsconfig.json
 ```
 
@@ -62,6 +85,7 @@ metadata in plaintext. It is neither a credential store nor tamper resistant.
 The native prototype uses a separate encrypted store. It does not trust the Phase 1 SQLite
 ledger or the routine directory. The macOS app originates its own offline test request.
 It has no inbound client protocol or network entitlement. Connecting a real routine requires
-the signed-Mac checks in the app guide and authenticated handoff in Phase 3. No change to
-OmO account sign-in, the routine launcher, its environment key or its publishing decisions
-is included here.
+the signed-Mac checks in the app guide, authenticated IPC, trusted lease validation,
+broker-side cancellation on pause or purge and a fixed provider connector. Verify redaction
+in production telemetry and crash reporting before enabling live access. Keep OmO account
+sign-in separate. No vault routine imports or falls back to an environment key.
