@@ -137,6 +137,14 @@ pilot on an explicitly authorized isolated test account and reconcile each occur
 its provider receipt. Variable pricing and unattended access to newly collected data remain
 outside this simulation.
 
+## Phase 6 browser feasibility
+
+Keep browser sign-in manual and outside agent control. The [isolated WebKit trial](vault/browser/README.md)
+checks a fixed top-level address, navigation cancellation and an inert password manager
+rehearsal form. It cannot establish OS-level exclusion from login fields, screen capture,
+cookies or debugging traffic. No browser credentials, sessions, automatic sign-in or
+new launcher commands are enabled. A live user-mediated trial remains unverified.
+
 ## Release boundary
 
 The injected session, lease, approval and transport are trusted test doubles. Keep the owner
