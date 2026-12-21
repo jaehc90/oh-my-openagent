@@ -52,6 +52,7 @@ async function roundTrip(exchange, frame) {
 // platform host must supply an authenticated exchange before any disclosure.
 export async function vaultDraft(store, lease, inputs, exchange) {
   const request = proposal(lease, inputs)
+  if (Buffer.byteLength(JSON.stringify(request)) > 96000) return denied
   const digest = createHash("sha256")
     .update(JSON.stringify([request, inputs]))
     .digest("hex")
@@ -79,7 +80,7 @@ export async function vaultDraft(store, lease, inputs, exchange) {
     const count = Object.keys(reply).length
     if (reply.status === "denied" && count === 3) return denied
     if (reply.status === "waiting") {
-      if (count === 3) return waiting(id, "Vault unavailable")
+      if (count === 3) return waiting(id, id ? "Waiting for vault approval or unlock" : "Vault unavailable")
       if (!id && count === 4 && isRef(reply.id)) return waiting(reply.id, "Waiting for owner approval")
     }
     if (!id) return denied

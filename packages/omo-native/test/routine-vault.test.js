@@ -44,6 +44,7 @@ test("waiting releases the lease and explicit resume reuses the exact frozen att
   assert.equal(frames[0].request.payload.sources[0].url, undefined)
   delete response.id
   assert.equal((await run({ resume: true })).status, "waiting")
+  assert.match(store.byKey(key).reason, /approval/)
   response.status = "denied"
   assert.equal((await run({ resume: true })).status, "denied")
   assert.equal(frames[1].id, ref)
@@ -141,4 +142,23 @@ test("a plain run cannot deliver an abandoned resume", async (t) => {
   response.status = "denied"
   assert.equal((await run({ resume: true })).status, "denied")
   assert.deepEqual(frames[0].request, frames[1].request)
+})
+
+test("a request exceeding the broker byte limit never enters the transport", async (t) => {
+  const { store, run, frames } = fixture(t)
+  store.activate(
+    store.propose({ ...example, ...vaultExample, guide: "界".repeat(4000), audience: "界".repeat(500) }),
+    false,
+  )
+  const lease = store.claim(key)
+  const sources = Array.from({ length: 40 }, (_, i) => ({
+    id: "s".repeat(60) + i,
+    title: "界".repeat(180),
+    excerpt: "界".repeat(480),
+    date: null,
+    url: "https://example.org/" + i,
+  }))
+  store.finish(lease, { status: "prepared", inputs: { sources, missing: [] } })
+  assert.equal((await run()).status, "denied")
+  assert.equal(frames.length, 0)
 })
