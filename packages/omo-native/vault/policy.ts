@@ -60,6 +60,7 @@ export function createVault(db: DatabaseSync, host: Host) {
     step: Step,
     draft: FrozenDraft | undefined,
     id: string,
+    waitForApproval = false,
   ): Decision & { generation?: number; expires?: number } {
     try {
       return atomic((now) => {
@@ -92,6 +93,14 @@ export function createVault(db: DatabaseSync, host: Host) {
           transition(now, String(previous.id), String(previous.state), "expired")
           return denied
         }
+        if (
+          step === "reserve" &&
+          waitForApproval &&
+          previous?.id === id &&
+          previous.fingerprint === fingerprint &&
+          (previous.state === "waiting" || previous.state === "reviewing")
+        )
+          return waiting
         if (
           step !== "propose" &&
           (!previous ||
@@ -151,9 +160,9 @@ export function createVault(db: DatabaseSync, host: Host) {
       return check("defer", draft, id)
     }
   }
-  async function dispatch(id: string, raw: string) {
+  async function dispatch(id: string, raw: string, { waitForApproval = false } = {}) {
     const draft = freezeDraft(raw)
-    const reservation = check("reserve", draft, id)
+    const reservation = check("reserve", draft, id, waitForApproval)
     if (!draft || reservation.generation === undefined) return reservation
     // There is no await between the durable reservation and initiating the call.
     try {
