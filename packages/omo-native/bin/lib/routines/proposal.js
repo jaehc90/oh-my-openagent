@@ -2,7 +2,7 @@ import { validateFeed } from "./feeds.js"
 import { teach, learn } from "./editor.js"
 import { editorModel, limits, modelId } from "./model.js"
 import { preview } from "./schedule.js"
-import { skillVersion } from "./store.js"
+import { skillFor, vaultSkill } from "./vault-binding.js"
 
 export const example = {
   time: "08:00",
@@ -20,9 +20,10 @@ function required(value, max) {
 }
 
 export function validateConfig(input) {
+  const bound = input && skillFor(input) === vaultSkill
   if (
     !input ||
-    Object.keys(input).length !== Object.keys(example).length ||
+    Object.keys(input).length !== Object.keys(example).length + Number(bound) ||
     Object.keys(example).some((k) => !Object.hasOwn(input, k))
   )
     throw Error("Expected exactly the fields in 'routine example'")
@@ -30,14 +31,15 @@ export function validateConfig(input) {
   if (typeof time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || typeof weekdays !== "boolean")
     throw Error("Use HH:mm and a weekdays boolean")
   new Intl.DateTimeFormat("en", { timeZone: required(zone, 80) })
-  if (!["demo", modelId].includes(model)) throw Error("Choose demo or " + modelId)
-  if (!Array.isArray(feeds) || feeds.length > 32 || (!feeds.length && model !== "demo"))
+  if (!bound && !["demo", modelId].includes(model)) throw Error("Choose demo or " + modelId)
+  if (!Array.isArray(feeds) || feeds.length > 32 || (!feeds.length && model !== "demo" && !bound))
     throw Error("Use 1 to 32 feeds (empty for the offline demo)")
   return {
     time,
     zone,
     weekdays,
     model,
+    ...(bound ? { vault: input.vault } : {}),
     feeds: [...new Set(feeds.map(validateFeed))],
     audience: required(audience, 500),
     guide: required(guide, 4000),
@@ -49,12 +51,13 @@ export function describe(store, id) {
   return {
     version: id,
     config,
-    skillVersion,
+    skillVersion: skillFor(config),
     nextUTC: preview(config),
     output: "Local review only",
     limits,
-    disclosure:
-      config.model === "demo"
+    disclosure: config.vault
+      ? "Manual draft only. A trusted broker must authorize the exact audience, guide and source excerpts. Live access is disabled."
+      : config.model === "demo"
         ? "No model requests"
         : "OpenAI receives the guide, audience and story titles, excerpts, dates and IDs. No browsing tools.",
   }
@@ -65,6 +68,7 @@ export async function propose(store, input, provider) {
   const config = validateConfig(rest)
   const usage = {}
   if (instruction !== undefined) {
+    if (config.vault) throw Error("Vault access is limited to manual drafts")
     const complete = editorModel(config.model, usage, provider)
     if (!complete) throw Error("Natural-language proposals require the live model. Use explicit fields in demo mode.")
     const prompt = [
@@ -89,6 +93,7 @@ export async function style(store, command, id, samples, provider, consent) {
   const run = command === "learn" ? store.details(id) : undefined
   const config = store.version(run?.version ?? id)
   const usage = {}
+  if (config.vault) throw Error("Vault access is limited to manual drafts")
   if (config.model !== "demo" && !consent)
     throw Error("Add --send-examples to authorize sending writing samples or edits to OpenAI")
   const complete = editorModel(config.model, usage, provider)

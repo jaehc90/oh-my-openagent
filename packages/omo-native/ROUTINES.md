@@ -38,6 +38,46 @@ An old revision cannot approve a newer edit. Export means an accepted local snap
 `export` command prints it for copying. A stale claim ID fails validation. Flags for numbers,
 links, first-person statements and evidence overlap are heuristic. Check every assertion yourself.
 
+## Try a manual vault request
+
+This preview uses fictional data and opaque item, account, profile and routine IDs.
+Never put a key in these fields. The signed broker connection is still disabled. The example
+stops at `waiting`, even if `OMO_ROUTINE_API_KEY` exists. Existing routines keep their current
+credential settings. Leave those settings in place until you have verified a live replacement.
+
+Run this in a fresh shell from the repository root. The temporary directory keeps the trial
+separate from your existing routine history.
+
+```sh
+export OMO_HOME="$(mktemp -d)"
+export OMO_CODING_AGENT_DIR="$OMO_HOME/agent"
+writing_inbox() { node packages/omo-native/bin/omo.js routine "$@"; }
+writing_inbox example --vault > "$OMO_HOME/manual.json"
+writing_inbox propose "$OMO_HOME/manual.json"
+writing_inbox approve 1
+writing_inbox prepare morning
+writing_inbox run morning
+writing_inbox vault-status
+writing_inbox resume morning
+writing_inbox vault-activity
+writing_inbox pause
+```
+
+- `approve` selects the local configuration. Only the trusted owner interface can authorize
+  a credential. A draft still needs a separate human review before local export.
+- `prepare` freezes the sources. With empty feeds this uses the fictional example.
+  `run` with the same name returns an existing waiting run. Only `resume` rechecks it.
+  A missing connection leaves it waiting. A denied request ends that run.
+- `vault-status` lists up to 100 recent waiting, dispatching or uncertain runs.
+  `connected` reports whether the launcher has a transport. It says nothing about unlock or
+  authorization. `vault-activity` shows up to 100 local events. The owner audit stays in the broker.
+- `unknown` means a request may have incurred a charge. Check with the owner before creating
+  another run. Neither `run` nor `resume` resends an uncertain request.
+- `pause` cancels local waiting work. It cannot recall a dispatched request. Scheduling,
+  instruction-based planning, teaching and learning are disabled for vault versions.
+
+See [the vault test guide](VAULT.md) for the separate-process approval and export exercise.
+
 ## Configure a real routine
 
 Use a persistent private profile for ongoing work. An existing `OMO_CODING_AGENT_DIR` or its legacy

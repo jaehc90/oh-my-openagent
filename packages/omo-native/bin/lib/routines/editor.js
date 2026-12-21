@@ -105,10 +105,9 @@ function demoPacket({ audience, sources }) {
   }
 }
 
-export async function draft({ audience, guide, sources }, complete) {
-  if (!sources.length) return { skip: "No new sources to review." }
+export function draftInputs({ audience, guide, sources }) {
   if (sources.length > 40) throw new Error("Select at most 40 sources per run")
-  const data = {
+  return {
     audience: text(audience, 500, "audience"),
     guide: text(guide, 4000, "guide"),
     sources: sources.map(({ id, title, excerpt, date }) => ({
@@ -118,6 +117,11 @@ export async function draft({ audience, guide, sources }, complete) {
       date: typeof date === "string" ? date.slice(0, 32) : null,
     })),
   }
+}
+
+export async function draft(input, complete) {
+  if (!input.sources.length) return { skip: "No new sources to review." }
+  const data = draftInputs(input)
   const answer = complete === undefined ? demoPacket(data) : await complete(prompt("draft", assignment, data))
   if (answer && Object.hasOwn(answer, "skip")) {
     shape(answer, ["skip"])

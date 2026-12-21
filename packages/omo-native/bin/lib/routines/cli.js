@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from "node:fs"
 import { setTimeout as sleep } from "node:timers/promises"
 import { escapeForDisplay } from "../display-escape.js"
+import { vaultExample } from "./vault-binding.js"
 import { openStore } from "./store.js"
 import { example, describe, propose, style } from "./proposal.js"
 import { runOnce } from "./run.js"
@@ -9,7 +10,7 @@ import { review } from "./review.js"
 
 const help = `omo routine — personal writing inbox (local export only)
 
-  example                              print a starter configuration
+  example [--vault]                    print a demo or manual vault configuration
   propose FILE                         save a disabled configuration for review
   template VERSION                     share timing only, with neutral demo inputs
   preview VERSION                      review settings and next 3 times
@@ -20,7 +21,9 @@ const help = `omo routine — personal writing inbox (local export only)
   pause                                disable timer and cancel in-flight work
   status | tick | watch                inspect, poll once or poll every minute
   prepare REQUEST                      freeze inputs for inspection without a model call
-  run REQUEST                          create or resume a manual run by unique name
+  run REQUEST                          start a manual run or return its existing status
+  resume REQUEST                       recheck one waiting vault request
+  vault-status | vault-activity         inspect pending work or recent local vault events
   inbox | history | show RUN           review packets and past decisions
   review RUN                           read the draft alongside source evidence
   packet RUN                           print editable JSON
@@ -46,7 +49,7 @@ function number(id) {
   return Number(id)
 }
 
-async function dispatch(s, [verb, a, b, c, ...extra], provider) {
+async function dispatch(s, [verb, a, b, c, ...extra], provider, exchange) {
   if (extra.length) throw Error("Unexpected arguments")
   switch (verb) {
     case "propose":
@@ -69,10 +72,16 @@ async function dispatch(s, [verb, a, b, c, ...extra], provider) {
       return s.activate(number(a), verb === "enable")
     case "pause":
       return s.pause() ?? { enabled: 0 }
+    case "vault-status":
+    case "vault-activity":
+      if (a !== undefined) throw Error("Unexpected arguments")
+      return verb === "vault-status" ? { connected: !!exchange, runs: s.vaultStatus() } : s.vaultActivity()
+    case "resume":
     case "prepare":
     case "run": {
+      if (b !== undefined) throw Error("Unexpected arguments")
       if (!a || !/^[a-zA-Z0-9_.-]{1,80}$/.test(a)) throw Error("Give the run a short unique name")
-      return runOnce(s, "manual:" + a, { provider, prepare: verb === "prepare" })
+      return runOnce(s, "manual:" + a, { provider, prepare: verb === "prepare", resume: verb === "resume", exchange })
     }
     case "tick": {
       const key = s.due()
@@ -114,14 +123,21 @@ function print(result) {
   process.stdout.write(escapeForDisplay(JSON.stringify(result, null, 2), { keepLineFeeds: true }) + "\n")
 }
 
-/** @param {() => Promise<unknown>} [provider] */
-export async function runRoutine(args, agentDir, provider = undefined) {
+/**
+ * @param {() => Promise<unknown>} [provider]
+ * @param {(frame:string, signal:AbortSignal)=>Promise<string>} [exchange]
+ */
+export async function runRoutine(args, agentDir, provider = undefined, exchange = undefined) {
   if (!args.length || ["help", "--help", "-h"].includes(args[0])) {
     console.log(help)
     return 0
   }
   if (args[0] === "example") {
-    print(example)
+    if (args.length > 1 && (args.length !== 2 || args[1] !== "--vault")) {
+      process.stderr.write("omo routine: expected example [--vault]\n")
+      return 2
+    }
+    print(args[1] === "--vault" ? { ...example, ...vaultExample } : example)
     return 0
   }
   let s
@@ -139,9 +155,12 @@ export async function runRoutine(args, agentDir, provider = undefined) {
       }
       return 0
     }
-    const result = await dispatch(s, args, provider)
-    print(args[0] === "tick" && result.id ? { id: result.id, status: result.status } : result)
-    return result.status === "failed" ? 1 : 0
+    const result = await dispatch(s, args, provider, exchange)
+    if (["run", "resume", "prepare"].includes(args[0]) && result.pending) {
+      const { id, version, status, reason } = result
+      print({ id, version, status, reason })
+    } else print(args[0] === "tick" && result.id ? { id: result.id, status: result.status } : result)
+    return ["failed", "denied", "unknown"].includes(result.status) ? 1 : 0
   } catch (error) {
     process.stderr.write("omo routine: " + escapeForDisplay(error.message) + "\n")
     return 2

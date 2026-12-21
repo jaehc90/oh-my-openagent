@@ -193,8 +193,9 @@ export function compiledBannerLines(manifest: Pick<EmbeddedManifest, "omoAiVersi
   return info === undefined ? [releaseBanner(manifest.omoAiVersion)] : versionLines(info)
 }
 
-/** Test seam: the thread SDK `omo daemon adopt` locates and releases through (the plugin's by default). */
+/** Injected ports for isolated launcher tests. Vault exchange is unavailable by default. */
 type CompiledLauncherSeams = {
+  readonly vaultExchange?: (frame: string, signal: AbortSignal) => Promise<string>
   readonly threadSdk?: (options: Record<string, unknown>) => Promise<{ sdk?: unknown; error?: string }>
 }
 
@@ -262,6 +263,7 @@ export async function runCompiledLauncher(
       args.slice(1),
       canonicalAgentDir(),
       () => import("@earendil-works/pi-ai/providers/openai"),
+      seams.vaultExchange,
     )
     return true
   }
