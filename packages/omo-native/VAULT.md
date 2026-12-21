@@ -95,6 +95,48 @@ A trusted host can verify an exact grant against its provider reference. Reconci
 stores a digest of that reference and usage once. It cannot recreate a lost draft,
 credit budget or authorize a retry. No provider verifier ships with the prototype.
 
+## Phase 5 restricted schedule pilot
+
+This is a checkout-only simulation. The normal launcher still refuses `enable` on a vault
+version. It installs no timer, accepts no schedule grant and has no live provider access.
+
+1. The [pilot runner](vault/pilot-runner.js) builds draft requests from prepared runs.
+   The owner reviews one named routine, its profile, account, exact drafts, destination,
+   times, zone, expiry, fixed fee, call limit and total cost cap. The trusted host has five
+   minutes to obtain a separate decision before the first slot. Manual approval cannot
+   authorize a schedule. Any edits require fresh review.
+2. The [plan validator](vault/schedule-plan.ts) computes daily or weekday occurrences using
+   the existing routine clock. It allows up to seven days and seven requests. The broker
+   retains hashes of the reviewed requests. It cannot automatically include future feed
+   content. Only an explicitly configured test host supplies scheduler attestation.
+3. A due request has a five-minute window, bounded by expiry. There is no catch-up.
+   The [scheduler](vault/scheduler.ts) rechecks identity, session, unlock state, attestation,
+   exact inputs, live lease, policy revision, generation, storage and fee. It debits both
+   budgets and records uncertain delivery in the same transaction. A duplicate slot or
+   already spent manual run cannot dispatch. A successful draft enters human review.
+4. Lock, pause delivery, revocation, rebinding and rotation invalidate outstanding schedules.
+   A clock rollback, changed price, unresolved charge or exhausted limit stops further use.
+   Owner reports list occurrence status, token counts while available, confirmed costs,
+   reserved costs and remaining budgets. A verified receipt resolves a hold without retrying.
+   Amounts are integer millionths of a US dollar. The synthetic connector charges a fixed
+   1,000 units per confirmed call. This value is test data and makes no provider pricing claim.
+
+Run the simulation from the repository root with locked dependencies installed.
+
+```sh
+node --test packages/omo-native/test/vault-schedule.test.ts packages/omo-native/test/routine-vault-pilot.test.js
+```
+
+The [seven-day test](test/vault-schedule.test.ts) advances a virtual clock, reopens SQLite
+each day, races duplicate ticks and checks every charge. The [inbox test](test/routine-vault-pilot.test.js)
+checks that an early poll leaves prepared inputs intact and a delivered packet requires review.
+
+Before enabling a real timer, finish the signed broker gates, review unattended identity
+and lock handling, and verify provider billing and receipt support. Run a real seven-day
+pilot on an explicitly authorized isolated test account and reconcile each occurrence against
+its provider receipt. Variable pricing and unattended access to newly collected data remain
+outside this simulation.
+
 ## Release boundary
 
 The injected session, lease, approval and transport are trusted test doubles. Keep the owner

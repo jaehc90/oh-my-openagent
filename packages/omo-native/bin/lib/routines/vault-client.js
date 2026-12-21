@@ -8,7 +8,7 @@ const isRef = (value) =>
 const denied = { status: "denied", reason: "Vault access denied" }
 const unknown = { status: "unknown", reason: "Vault delivery uncertain. Check activity before another run." }
 
-function proposal(lease, inputs) {
+export function draftProposal(lease, inputs) {
   const { item, account, profile, routine } = lease.config.vault
   return {
     item,
@@ -51,7 +51,7 @@ async function roundTrip(exchange, frame) {
 // No broker discovery via environment, user paths, flags or localhost. The
 // platform host must supply an authenticated exchange before any disclosure.
 export async function vaultDraft(store, lease, inputs, exchange) {
-  const request = proposal(lease, inputs)
+  const request = draftProposal(lease, inputs)
   if (Buffer.byteLength(JSON.stringify(request)) > 96000) return denied
   const digest = createHash("sha256")
     .update(JSON.stringify([request, inputs]))

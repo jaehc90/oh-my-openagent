@@ -85,8 +85,10 @@ export function lifecycle(
       const user = owner()
       write(
         `DELETE FROM audit WHERE at<? AND (ref=? OR ref IN (SELECT item FROM items WHERE owner=?)
+          OR ref IN (SELECT id FROM schedules WHERE item IN (SELECT item FROM items WHERE owner=?))
           OR ref IN (SELECT g.id FROM grants g JOIN items i ON g.item=i.item WHERE i.owner=?)) AND NOT EXISTS (SELECT 1 FROM grants g WHERE g.id=audit.ref AND g.state='unknown')`,
         now - 30 * 86400000,
+        user,
         user,
         user,
         user,
@@ -94,7 +96,7 @@ export function lifecycle(
       return db
         .prepare(
           `SELECT at,ref,operation,outcome,tokens,reason FROM audit a WHERE ref=? OR
- EXISTS(SELECT 1 FROM items i WHERE i.owner=? AND (i.item=a.ref OR EXISTS(SELECT 1 FROM grants g WHERE g.id=a.ref AND g.item=i.item)))
+ EXISTS(SELECT 1 FROM items i WHERE i.owner=? AND (i.item=a.ref OR EXISTS(SELECT 1 FROM schedules s WHERE s.id=a.ref AND s.item=i.item) OR EXISTS(SELECT 1 FROM grants g WHERE g.id=a.ref AND g.item=i.item)))
  ORDER BY a.rowid DESC LIMIT 500`,
         )
         .all(user, user)
