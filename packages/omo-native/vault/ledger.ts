@@ -1,3 +1,4 @@
+import { createSchedules } from "./schedule-ledger.ts"
 import type { DatabaseSync, SQLInputValue } from "node:sqlite"
 import { digest } from "./request.ts"
 
@@ -54,6 +55,7 @@ export function createLedger(db: DatabaseSync, clock: () => number) {
       at INTEGER NOT NULL, ref TEXT, operation TEXT NOT NULL, outcome TEXT NOT NULL, tokens INTEGER, reason TEXT
     ) STRICT;
   `)
+  createSchedules(db)
   const write = (sql: string, ...args: SQLInputValue[]) => db.prepare(sql).run(...args).changes
   const row = (sql: string, ...args: SQLInputValue[]) => db.prepare(sql).get(...args)
   function atomic<T>(fn: (now: number) => T): T {
@@ -91,7 +93,20 @@ export function createLedger(db: DatabaseSync, clock: () => number) {
       String(row("SELECT operation FROM operations WHERE id=?", id)?.operation ?? "editor.draft"),
     )
   }
+  function stopSchedule(now: number, id: string) {
+    if (write("UPDATE schedules SET status='revoked' WHERE id=? AND status IN ('active','reviewing')", id)) {
+      write("UPDATE slots SET status='cancelled' WHERE schedule=? AND status='pending'", id)
+      audit(now, id, "cancelled", null, null, "editor.schedule")
+    }
+  }
   function invalidate(now: number, owner: string, item: string | null) {
+    const schedules = db
+      .prepare(
+        `SELECT id FROM schedules WHERE status IN ('active','reviewing')
+      AND item IN (SELECT item FROM items WHERE owner=? AND (? IS NULL OR item=?))`,
+      )
+      .all(owner, item, item)
+    for (const s of schedules) stopSchedule(now, String(s.id))
     const grants = db
       .prepare(
         `SELECT id,state FROM grants WHERE state IN ('waiting','reviewing','approved')
@@ -135,5 +150,5 @@ export function createLedger(db: DatabaseSync, clock: () => number) {
       if (grant) transition(now, id, String(grant.state), "cancelled")
     })
   }
-  return { atomic, row, write, audit, transition, settings, lock, cancel, invalidate }
+  return { atomic, row, write, audit, transition, settings, lock, cancel, invalidate, stopSchedule }
 }

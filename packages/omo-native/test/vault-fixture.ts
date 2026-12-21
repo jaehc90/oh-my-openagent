@@ -28,16 +28,30 @@ export async function fixture(path = ":memory:") {
   const state = Object.assign(transport, {
     session,
     receipt: undefined as Receipt | undefined,
+    schedules: [] as string[],
+    price: 1000,
+    attested: true,
+    scheduleDecision: true,
     now: 1000,
     active: true,
+    checkLease: (_scope: import("../vault/request.ts").FrozenDraft["scope"]) => true,
     decision: true as boolean | undefined,
     previews: [] as string[],
     duringPrompt: () => {},
   })
   const vault = createVault(db, {
+    pilot: {
+      attested: () => state.attested,
+      priceMicros: () => state.price,
+      confirm: async (preview) => {
+        state.schedules.push(JSON.stringify(preview))
+        state.duringPrompt()
+        return state.scheduleDecision
+      },
+    },
     clock: () => state.now,
     session: () => state.session,
-    active: () => state.active,
+    active: (scope) => state.active && state.checkLease(scope),
     available,
     verifyReceipt: async () => state.receipt,
     send,

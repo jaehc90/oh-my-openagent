@@ -1,3 +1,5 @@
+import { createScheduler } from "./scheduler.ts"
+import type { PilotHost } from "./schedule-plan.ts"
 import { lifecycle, type VerifyReceipt } from "./lifecycle.ts"
 import { suggestion } from "./operations.ts"
 import { randomUUID } from "node:crypto"
@@ -15,7 +17,8 @@ export type Session = {
 }
 
 // These ports belong to the trusted host. No session fields or callbacks come from the proposal.
-type Host = {
+export type Host = {
+  pilot?: PilotHost
   clock: () => number
   session: () => Session
   active: (scope: FrozenDraft["scope"]) => boolean
@@ -186,9 +189,12 @@ export function createVault(db: DatabaseSync, host: Host) {
     const draft = freezeDraft(raw)
     const reservation = check("reserve", draft, id, waitForApproval)
     if (!draft || reservation.generation === undefined) return reservation
+    return deliver(draft, reservation.generation, id)
+  }
+  async function deliver(draft: FrozenDraft, generation: number, id: string) {
     // There is no await between the durable reservation and initiating the call.
     try {
-      const { packet, tokens } = await host.send(draft.scope.item, reservation.generation, draft.call, id)
+      const { packet, tokens } = await host.send(draft.scope.item, generation, draft.call, id)
       if (!Number.isSafeInteger(tokens) || tokens < 0 || tokens > 100000) return unknown
       const validated =
         draft.scope.operation !== "editor.draft"
@@ -203,11 +209,14 @@ export function createVault(db: DatabaseSync, host: Host) {
       return unknown
     }
   }
+  const pilot = createScheduler(db, ledger, host, identity, owner, deliver)
   return {
+    scheduler: pilot.scheduler,
     lifecycle: { stop: life.stop },
     runner: { propose: (raw: string): Decision => check("propose", freezeDraft(raw), randomUUID()), dispatch },
     owner: {
       ...life.owner,
+      ...pilot.owner,
       enroll,
       review,
       configure: (id: string, mode: "ask" | "never") => ledger.settings(owner(), digest(id), mode),
