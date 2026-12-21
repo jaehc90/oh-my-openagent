@@ -11,6 +11,9 @@ export function createTestConnector(item: string) {
     if (request.authorization !== "Bearer " + credential) throw Error("Authentication failed")
     state.bodies.push(request.body)
     if (state.mode === "timeout") throw Error(request.authorization)
+    if (state.mode === "editor.plan")
+      return { packet: { time: "12:00", zone: "UTC", weekdays: true, audience: "writers" }, tokens: 14 }
+    if (["editor.teach", "editor.learn"].includes(state.mode)) return { packet: { guide: "Keep it clear" }, tokens: 16 }
     const packet = {
       post: state.mode === "echo" ? request.authorization : "Example",
       comment: "comment",

@@ -65,6 +65,7 @@ export async function vaultDraft(store, lease, inputs, exchange) {
     pending: { digest, ...(ref ? { id: ref } : {}) },
     reason,
   })
+  if (store.cleanup.remaining()) return waiting(id, "Run vault-sync to finish pending cancellations")
   if (!exchange) return waiting(id, "Vault unavailable")
   const frame = {
     protocol: 1,

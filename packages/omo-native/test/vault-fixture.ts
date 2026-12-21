@@ -1,3 +1,4 @@
+import type { Receipt } from "../vault/lifecycle.ts"
 import { createTestConnector } from "./vault-connector.ts"
 import { createVault, type Session } from "../vault/policy.ts"
 import { proposal } from "./vault-input.ts"
@@ -26,6 +27,7 @@ export async function fixture(path = ":memory:") {
   const { state: transport, available, send, leaked } = createTestConnector(binding.item)
   const state = Object.assign(transport, {
     session,
+    receipt: undefined as Receipt | undefined,
     now: 1000,
     active: true,
     decision: true as boolean | undefined,
@@ -37,6 +39,7 @@ export async function fixture(path = ":memory:") {
     session: () => state.session,
     active: () => state.active,
     available,
+    verifyReceipt: async () => state.receipt,
     send,
     confirm: async (preview) => {
       state.previews.push(preview.call.body)

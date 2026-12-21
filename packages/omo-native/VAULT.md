@@ -20,7 +20,7 @@ these versions. The binding carries opaque IDs. Routine SQLite still contains pr
 and drafts. Keep its directory private. Its contents cannot establish authority.
 
 Both Native entry points use the same [client](bin/lib/routines/vault-client.js).
-The [reference handler](vault/handoff.ts) accepts only a proposal or a dispatch request.
+The [reference handler](vault/handoff.ts) accepts proposals, dispatch and cancellation frames.
 Each frame has a version and a fresh correlation ID. Only the trusted host supplies identity,
 session, approval and transport. The runner retains a digest, frozen inputs and an optional
 request reference across invocations. The broker independently checks the exact request.
@@ -71,9 +71,29 @@ and private input. The [policy tests](test/vault-policy.test.ts) show the owner 
    A failed reservation sends nothing. The reservation is the point of no return.
 5. A validated packet and bounded token count confirm the call. Lost replies, invalid output
    and failed receipt writes leave the reservation unknown. Neither an attempt change nor
-   a restart authorizes a repeat of that logical run. This prototype has no reconciliation
-   or refund path. Audit rows carry timestamps, opaque references, outcomes, reason codes
+   a restart authorizes a repeat of that logical run. Only the owner can reconcile an uncertain charge. No automatic refund occurs. Audit rows carry timestamps, opaque references, outcomes, reason codes
    and usage. They omit prompts, provider errors and credentials.
+
+## Phase 4 lifecycle preview
+
+The [reference lifecycle](vault/lifecycle.ts) is exercised with a synthetic host.
+An owner can enable separate five-minute approvals for `editor.plan`, `editor.teach`
+and `editor.learn` on an Ask item. Each has a closed input and output schema. A draft
+grant cannot send samples. A suggestion has no authority to modify an active routine.
+These operations are broker contracts only. The shipping CLI still refuses vault planning,
+teaching and learning while signed owner review is unavailable.
+
+Pausing invalidates outstanding authorizations for the exact owner, client and routine
+binding. Purging also detaches the binding and resets permissions. Rebinding and rotating
+start at Never. Older reference ledgers without cancellation targets require owner rebinding.
+The local [cleanup queue](bin/lib/routines/vault-cleanup.js) retries acknowledgements and
+blocks new vault sends while work remains. Review the [CLI recovery steps](ROUTINES.md).
+
+Owner activity shows up to 500 recent entries. Opening it prunes that owner's audit events
+older than 30 days except unresolved grants. Replay and receipt records remain separate.
+A trusted host can verify an exact grant against its provider reference. Reconciliation
+stores a digest of that reference and usage once. It cannot recreate a lost draft,
+credit budget or authorize a retry. No provider verifier ships with the prototype.
 
 ## Release boundary
 
@@ -86,6 +106,6 @@ The native prototype uses a separate encrypted store. It does not trust the Phas
 ledger or the routine directory. The macOS app originates its own offline test request.
 It has no inbound client protocol or network entitlement. Connecting a real routine requires
 the signed-Mac checks in the app guide, authenticated IPC, trusted lease validation,
-broker-side cancellation on pause or purge and a fixed provider connector. Verify redaction
+authenticated cancellation delivery on pause or purge and a fixed provider connector. Verify redaction
 in production telemetry and crash reporting before enabling live access. Keep OmO account
 sign-in separate. No vault routine imports or falls back to an environment key.

@@ -42,14 +42,14 @@ export function vaultQueue(db, atomic, save) {
       )
       .all(vaultSkill)
   }
-  function vaultStatus() {
+  function vaultStatus(inbox = false) {
     return db
       .prepare(
         `SELECT r.id,r.version,r.status FROM runs r JOIN versions v ON v.id=r.version
-      WHERE v.skill=? AND r.status IN ('waiting','dispatching','unknown')
+      WHERE v.skill=? AND (r.status IN ('waiting','dispatching','unknown') OR (?=1 AND r.status IN ('denied','review','failed')))
       ORDER BY r.id DESC LIMIT 100`,
       )
-      .all(vaultSkill)
+      .all(vaultSkill, Number(inbox))
   }
   function recover(now) {
     atomic(() => {
