@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { mkdirSync, lstatSync } from "node:fs"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
+import { vaultQueue } from "./vault-queue.js"
 import { occurrences } from "./schedule.js"
 
 import { skillFor } from "./vault-binding.js"
@@ -57,13 +58,21 @@ export function openStore(agentDir) {
   }
   const current = () => row("SELECT version,enabled,cursor FROM active")
   function cancel() {
+    vault.cancelPending()
     write(
       "UPDATE runs SET status='cancelled',token=NULL,body=? WHERE status IN ('running','queued','prepared')",
       JSON.stringify({ reason: "Paused or replaced" }),
     )
   }
   function leased({ id, token }, now) {
-    if (!row("SELECT 1 FROM runs WHERE id=? AND token=? AND status='running' AND expires>?", id, token, now))
+    if (
+      !row(
+        "SELECT 1 FROM runs WHERE id=? AND token=? AND status IN ('running','dispatching') AND expires>?",
+        id,
+        token,
+        now,
+      )
+    )
       throw Error("Run cancelled or lease expired")
   }
   function save(id, body, kind) {
@@ -73,7 +82,12 @@ export function openStore(agentDir) {
     write("INSERT INTO events VALUES (?,?,?,?)", id, kind, Date.now(), body.revision ?? null)
     return get(id)
   }
+  const vault = vaultQueue(db, atomic, save)
+  vault.recover(Date.now())
   return {
+    beginDispatch: vault.beginDispatch,
+    vaultActivity: vault.vaultActivity,
+    vaultStatus: vault.vaultStatus,
     close: () => db.close(),
     current,
     get,
@@ -129,11 +143,11 @@ export function openStore(agentDir) {
           )?.request ?? null
         )
       }),
-    claim: (key, now = Date.now(), prepare = false) =>
+    claim: (key, now = Date.now(), prepare = false, resume = false) =>
       atomic(() => {
         const cfg = current()
         if (!cfg) throw Error("Approve a version first")
-        if (key.startsWith("manual:"))
+        if (!resume && key.startsWith("manual:"))
           write(
             "INSERT OR IGNORE INTO runs(request,version,status,created) VALUES (?,?,'queued',?)",
             key,
@@ -141,25 +155,38 @@ export function openStore(agentDir) {
             now,
           )
         const r = row("SELECT * FROM runs WHERE request=?", key)
-        if (
-          !r ||
-          (r.status !== "queued" && (r.status !== "prepared" || prepare) && (r.status !== "running" || r.expires > now))
-        )
+        if (!r) throw Error("Unknown run")
+        if (r.status === "dispatching" && r.expires <= now) {
+          vault.interrupted(r.id)
           return null
-        if (r.attempts >= 3) {
+        }
+        const retry = r.status === "running" && r.expires <= now
+        const body = JSON.parse(r.body)
+        // Recover an abandoned resume without turning a plain run into dispatch.
+        if (retry && body.pending) {
+          save(r.id, { ...body, status: "waiting" }, "waiting")
+          if (!resume) return null
+        }
+        const pending = r.status === "waiting" || (retry && !!body.pending)
+        if (resume ? !pending : !(retry || r.status === "queued" || (r.status === "prepared" && !prepare))) return null
+        const attempt = r.attempts + Number(!pending)
+        if (attempt > 3) {
           save(r.id, { status: "failed", reason: "Lease expired three times" }, "failed")
           return null
         }
-        const token = randomUUID()
         const config = version(r.version)
-        if (config.vault && !key.startsWith("manual:")) throw Error("Vault drafts require manual approval")
+        if (config.vault && (!key.startsWith("manual:") || cfg.enabled || cfg.version !== r.version))
+          throw Error("Vault drafts require manual approval")
+        if (pending && (!config.vault || !body.inputs || !body.pending)) throw Error("Invalid pending vault run")
+        const token = randomUUID()
         write(
-          "UPDATE runs SET token=?,expires=?,attempts=attempts+1,status='running' WHERE id=?",
+          "UPDATE runs SET token=?,expires=?,attempts=?,status='running' WHERE id=?",
           token,
           now + leaseMs,
+          attempt,
           r.id,
         )
-        return { id: r.id, token, config, inputs: JSON.parse(r.body).inputs }
+        return { id: r.id, token, config, version: r.version, attempt, inputs: body.inputs, pending: body.pending }
       }),
     byKey: (key) => get(row("SELECT id FROM runs WHERE request=?", key)?.id ?? 0),
     assertActive: (lease) => leased(lease, Date.now()),
