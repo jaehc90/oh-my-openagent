@@ -1,6 +1,6 @@
 # Native vault prototypes
 
-**Phase 2 is experimental.** The [macOS owner app](vault/macos/README.md) encrypts items inside
+**The vault is experimental.** The [macOS owner app](vault/macos/README.md) encrypts items inside
 OmO Vault. The Keychain holds the current device unlock key. Owner authentication and permission
 to use a credential are independent. Only synthetic offline trials are supported.
 
@@ -152,10 +152,13 @@ interface and database private. An interpreter, a copied database and a process 
 to the same files establish no authenticated identity. The database contains digests and
 metadata in plaintext. It is neither a credential store nor tamper resistant.
 
-The native prototype uses a separate encrypted store. It does not trust the Phase 1 SQLite
-ledger or the routine directory. The macOS app originates its own offline test request.
-It has no inbound client protocol or network entitlement. Connecting a real routine requires
-the signed-Mac checks in the app guide, authenticated IPC, trusted lease validation,
-authenticated cancellation delivery on pause or purge and a fixed provider connector. Verify redaction
-in production telemetry and crash reporting before enabling live access. Keep OmO account
-sign-in separate. No vault routine imports or falls back to an environment key.
+The [macOS integration exercise](vault/macos/README.md#verify-without-a-signing-identity)
+runs both Native entry points through an encrypted Swift broker. Its scripted decisions,
+lease, Security calls, transport and private pipes are test fixtures. The broker reconstructs
+the provider request, reserves the run before delivery and requires a durable receipt before
+returning a packet. The manual dispatch deadline is two minutes within the three-minute lease.
+
+The standard launcher still waits for a broker. The app publishes no endpoint and has no
+network entitlement. Follow the [signed integration gates](vault/macos/README.md#before-connecting-a-launcher)
+before enabling live traffic. Keep OmO sign-in separate. Vault routines never fall back to
+an environment key. Scheduling and browser sign-in remain separate experiments.

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto"
 import { draftInputs, validatePacket } from "./editor.js"
 import { limits, modelId } from "./model.js"
 import { vaultSkill } from "./vault-binding.js"
+import { vaultWire } from "./vault-wire.js"
 
 const isRef = (value) =>
   typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
@@ -30,13 +31,17 @@ async function roundTrip(exchange, frame) {
   const controller = new AbortController()
   let timeout
   try {
-    const wire = JSON.stringify(frame)
+    const wire = vaultWire(frame)
     if (Buffer.byteLength(wire) > 100000) throw Error("Oversized request")
+    // Dispatch includes owner review and receipt prompts within the three-minute lease.
     const deadline = new Promise((_, reject) => {
-      timeout = setTimeout(() => {
-        controller.abort()
-        reject(Error("Timed out"))
-      }, limits.timeoutMs + 5000)
+      timeout = setTimeout(
+        () => {
+          controller.abort()
+          reject(Error("Timed out"))
+        },
+        frame.kind === "dispatch" ? 120000 : limits.timeoutMs + 5000,
+      )
     })
     const reply = await Promise.race([exchange(wire, controller.signal), deadline])
     if (typeof reply !== "string" || Buffer.byteLength(reply) > 64000) throw Error("Invalid reply")

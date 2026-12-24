@@ -28,15 +28,19 @@ struct Item: Codable {
 }
 
 struct Event: Codable {
-  enum Outcome: String, Codable { case enrolled, rotated, deleted, never, ask, simulated, declined }
+  enum Outcome: String, Codable {
+    case enrolled, rotated, deleted, never, ask, simulated, declined, unknown, confirmed
+  }
   var id = UUID()
   let at: Date
   let item: UUID
   let outcome: Outcome
+  var runKey: String?
+  var reference: UUID?
+  var tokens: Int?
 }
 
-// The only Phase 2 request originates inside the signed app. No user-supplied
-// transport, headers, identity or provider data cross the process boundary.
+// Reviews are created in the broker. Only the local demo has no routine.
 struct Review: Equatable {
   let id = UUID()
   let item: UUID
@@ -44,19 +48,23 @@ struct Review: Equatable {
   let generation: Int
   let started: TimeInterval
   let session: UUID
+  var draft: RoutineDraft?
 
   var preview: String {
-    """
-    Offline test · No network request or charge
-    Profile  \(account.profile)
-    Account  \(account.label) · generation \(generation)
-    Routine  \(account.routine) · version \(account.version) · brief-vault-1
-    Operation  editor.draft
-    Target  POST https://api.openai.com/v1/responses
-    Model  gpt-4.1-mini · up to 2,048 output tokens
-    One use · expires in five minutes
-    Sample input
-    {"audience":"test readers","guide":"Write one sentence.","sources":[{"id":"s1","title":"Preview","excerpt":"The trial ended.","date":null}]}
-    """
+    if let draft {
+      return "Item  \(item.uuidString.lowercased()) · generation \(generation)\n" + draft.preview
+    }
+    return """
+      Offline test · No network request or charge
+      Profile  \(account.profile)
+      Account  \(account.label) · generation \(generation)
+      Routine  \(account.routine) · version \(account.version) · brief-vault-1
+      Operation  editor.draft
+      Target  POST https://api.openai.com/v1/responses
+      Model  gpt-4.1-mini · up to 2,048 output tokens
+      One use · expires in five minutes
+      Sample input
+      {"audience":"test readers","guide":"Write one sentence.","sources":[{"id":"s1","title":"Preview","excerpt":"The trial ended.","date":null}]}
+      """
   }
 }
