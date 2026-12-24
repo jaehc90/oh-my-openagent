@@ -19,3 +19,8 @@ smoke:
 
 signed:
 	/usr/bin/python3 -I bundle.py "$(abspath $(BUILD))" signed
+
+.PHONY: integration
+integration: shared
+	$(SWIFT) $(CORE) $(PLATFORM) Tests/FakeItems.swift Integration/Driver.swift -o "$(BUILD)/broker-fixture"
+	/usr/bin/python3 -I Integration/Exercise.py "$(BUILD)/broker-fixture"

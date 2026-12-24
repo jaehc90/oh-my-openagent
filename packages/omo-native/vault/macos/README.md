@@ -1,17 +1,18 @@
 # OmO Vault for macOS
 
-**Phase 2 prototype. Use synthetic data only.** The SwiftUI app is the owner interface and
+**Offline pilot. Use synthetic data only.** The SwiftUI app is the owner interface and
 broker in a single process, separate from the runner. It supports local enrollment, lock,
 rotation, deletion, policy changes, activity and a fixed offline draft approval exercise.
-An approval records a simulation. There is no provider call, IPC endpoint, credential export,
-CLI enrollment or unattended grant. The app ships outside the Native launcher.
+The app only launches the simulation. Its routine listener and provider transport are
+compiled but remain inactive. No endpoint is published. The app ships outside the Native
+launcher and offers no credential export, CLI enrollment or unattended grant.
 
 ## Verify without a signing identity
 
 On macOS with Swift 6, the Command Line Tools and Python 3, run from the repository root
 
 ```sh
-make -C packages/omo-native/vault/macos test smoke
+make -C packages/omo-native/vault/macos test integration smoke
 ```
 
 The default output directory is the ignored `.omo/plans/phase2-build`. `test` typechecks the
@@ -19,7 +20,60 @@ shared code independently and exercises disk storage, the broker, owner actions 
 Keychain adapter with temporary files and substitute Security calls. `smoke` builds an
 ad hoc signed bundle. It must refuse launch with exit 77, even with a different OmO home.
 The smoke check also verifies that changing the bundle invalidates its signature.
-Neither command needs access to sign-in items.
+The integration target also requires Node, Bun and the locked workspace dependencies.
+It starts the Native launcher and a separate Swift executable in a temporary home.
+[The exercise](Integration/Exercise.py) sends protocol frames over private pipes. The Swift
+[driver](Integration/Driver.swift) generates a disposable marker, runs the real encrypted
+store and Keychain adapter with substitute Security calls, simulates owner decisions and
+inspects the final URLRequest using an offline provider. It checks one denial, one delivery,
+the encrypted receipt, duplicate resume, separate review and export, revocation and pause.
+It checks frames, provider input, CLI transcripts, exported data, SQLite files and encrypted
+generations for the marker. Bun invokes the compiled entry function from source.
+The test driver and simulated Security calls stay out of the app bundle.
+
+## Manual draft boundary
+
+- The [channel](Platform/RoutineChannel.swift) permits one pending proposal per unlocked
+  broker. The [parser](Platform/RoutineWire.swift) round-trips canonical protocol 1 JSON
+  with sorted ASCII keys. It rejects unknown fields, duplicate keys, invalid bindings,
+  unexpected destinations and ambiguous review text. The broker builds the exact request
+  shown to the owner. Only guide, audience and source data enter the model input.
+- The owner sheet has a 30-second decision window within a five-minute proposal lifetime.
+  Device authentication is required to record a decision. Before calling the sender the
+  broker durably records an unknown outcome for the profile, routine and logical run.
+  A changed attempt, credential rotation or restart cannot spend that run again.
+  Reusing local run numbers after recreating a database can also block a new request.
+- The [connector](Platform/ResponsesConnector.swift) accepts only ASCII letters, digits,
+  dots, underscores, tildes and hyphens in a pilot token. It attaches the token only to
+  the authorization header of a fixed POST. The [transport](Platform/HTTPS.swift) uses
+  an ephemeral session with cookies, credential storage and caching disabled. It refuses
+  [redirects](https://developer.apple.com/documentation/foundation/urlsessiontaskdelegate/urlsession(_:task:willperformhttpredirection:newrequest:completionhandler:))
+  and bounds incoming bytes. Only the validated draft fields, known citations and token
+  count can return after a second authenticated write confirms the receipt.
+- Losing authority after submission can suppress the result but cannot recall the request.
+  An unknown outcome blocks replay. Check activity before starting a different run. Pause
+  cancels matching pending reviews across channels. A purge remains pending while the
+  linked item exists. The owner controls deletion separately. Neither command revokes a
+  provider key. Editorial acceptance and export remain separate from credential approval.
+
+## Before connecting a launcher
+
+The [anonymous XPC listener](Platform/VaultXPC.swift) uses Apple's
+[listener](https://developer.apple.com/documentation/foundation/nsxpclistener/setconnectioncodesigningrequirement(_:))
+and [connection](https://developer.apple.com/documentation/foundation/nsxpcconnection/setcodesigningrequirement(_:))
+signing requirements. The [peer policy](Platform/Peer.swift) checks distinct identifiers,
+the pinned team and local login session. An empty exchange precedes draft data. The tests
+exercise untrusted peer rejection. A successful exchange between signed peers remains untested.
+
+Provision and verify a separate native client (`com.jaehc90.omo.vaultclient`) and broker.
+Review endpoint transfer and keep a trusted client connection across propose and resume.
+Supply an independent lease and cancellation authority to `Owner.routineListener`. A script,
+caller-supplied run ID or SQLite file cannot establish that authority. Validate entitlement
+values and hardened runtime on both peers, including negative cases with a wrong signer or
+session. Review the sandbox network entitlement and exact entitlement allowlist together
+before testing an isolated provider account. Neither entitlement nor launch wiring changes
+in this pilot. Check provider behavior, request retries, crash logs and telemetry for leaks
+on the signed build. Never route production traffic through the fixture.
 
 ## Storage and trust
 

@@ -27,10 +27,17 @@ func temporary(_ body: (URL) throws -> Void) throws {
 
 @main
 struct TestMain {
-  static func main() throws {
+  @MainActor static func main() async throws {
     try storageTests()
     try brokerTests()
     try platformTests()
     try actionTests()
+    try routineTests()
+    try wireTests()
+    try await channelTests()
+    try await connectorTests()
+    try await transportTests()
+    try peerTests()
+    if #available(macOS 13.0, *) { try await xpcRefusal() }
   }
 }

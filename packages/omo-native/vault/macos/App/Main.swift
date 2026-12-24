@@ -42,7 +42,7 @@ private struct VaultApp: App {
         .onReceive(
           NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)
         ) { _ in
-          if !owner.busy { owner.lock() }
+          if owner.shouldLockOnBackground { owner.lock() }
         }
     }.defaultSize(width: 640, height: 510)
   }
@@ -60,6 +60,10 @@ final class Owner: ObservableObject {
   private var timeout: Task<Void, Never>?
   private let keys = DeviceKeychain(team: signingTeam)
   private var broker: Broker?
+  private var routineID: UUID?
+  private var decision: CheckedContinuation<Bool?, Never>?
+  private var routinePrompt: UUID?
+  var shouldLockOnBackground: Bool { pending == nil && routinePrompt == nil }
 
   private func open() throws -> Broker {
     if let broker { return broker }
@@ -76,6 +80,11 @@ final class Owner: ObservableObject {
 
   func lock() {
     timeout?.cancel()
+    decision?.resume(returning: nil)
+    decision = nil
+    routineID = nil
+    routinePrompt = nil
+    keys.prepared = nil
     context?.invalidate()
     context = nil
     pending = nil
@@ -147,5 +156,93 @@ final class Owner: ObservableObject {
         }
       }
     }
+  }
+}
+
+// The signed host must provide an independent lease authority. There is no
+// endpoint registry, environment override or implicit launcher trust.
+extension Owner {
+  @available(macOS 13.0, *)
+  func routineListener(active: @escaping @MainActor (RoutineDraft) -> Bool) throws -> VaultXPC {
+    try Trust.verify(team: signingTeam)
+    return try VaultXPC(team: signingTeam) { [weak self] in
+      guard let self, let broker = self.broker, self.items != nil else { return nil }
+      return RoutineChannel(
+        broker: broker, connector: ResponsesConnector(transport: HTTPS()),
+        active: active,
+        review: { [weak self] request in await self?.authorize(request) },
+        receipt: { [weak self] in
+          guard let self else { throw VaultError.locked }
+          try await self.authenticateRoutine("Record the outcome of the reviewed draft")
+        },
+        finished: { [weak self] request in self?.endRoutine(request) })
+    }
+  }
+
+  func answer(_ request: Review, _ allow: Bool?) {
+    if request.draft == nil {
+      if let allow { perform(.decide(request, allow)) }
+      return
+    }
+    guard routineID == request.id, let decision else { return }
+    self.decision = nil
+    dialog = nil
+    decision.resume(returning: allow)
+  }
+
+  private func authorize(_ request: Review) async -> Bool? {
+    guard !busy, dialog == nil, items != nil, NSApp.isActive else { return nil }
+    busy = true
+    routineID = request.id
+    let allowed = await withCheckedContinuation { continuation in
+      decision = continuation
+      dialog = .review(request)
+      Task { @MainActor [weak self] in
+        try? await Task.sleep(for: .seconds(30))
+        self?.answer(request, nil)
+      }
+    }
+    guard let allowed, routineID == request.id, NSApp.isActive else { return nil }
+    do {
+      try await authenticateRoutine(
+        allowed ? "Send this reviewed draft once" : "Record this draft denial")
+      return allowed
+    } catch { return nil }
+  }
+
+  private func authenticateRoutine(_ reason: String) async throws {
+    guard let id = routineID, items != nil else { throw VaultError.locked }
+    context?.invalidate()
+    keys.prepared = nil
+    let auth = LAContext()
+    context = auth
+    auth.touchIDAuthenticationAllowableReuseDuration = 0
+    routinePrompt = id
+    defer { if routinePrompt == id { routinePrompt = nil } }
+    let ok = await withCheckedContinuation { continuation in
+      auth.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, _ in
+        continuation.resume(returning: ok)
+      }
+    }
+    guard ok, context === auth, routineID == id else { throw VaultError.denied }
+    auth.interactionNotAllowed = true
+    keys.prepared = auth
+  }
+
+  private func endRoutine(_ request: Review) {
+    guard routineID == request.id else { return }
+    keys.prepared = nil
+    context?.invalidate()
+    context = nil
+    routineID = nil
+    busy = false
+    guard NSApp.isActive, let broker, let items = try? broker.items(),
+      let events = try? broker.activity()
+    else {
+      lock()
+      return
+    }
+    self.items = items
+    self.events = events
   }
 }

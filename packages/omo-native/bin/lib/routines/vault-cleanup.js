@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto"
 import { vaultSkill } from "./vault-binding.js"
+import { vaultWire } from "./vault-wire.js"
 
 export function targetDigest({ item, profile, account, routine }, version) {
   return createHash("sha256")
@@ -31,7 +32,7 @@ export function cleanupQueue(db) {
         const controller = new AbortController()
         let timer
         try {
-          const message = JSON.stringify({ protocol: 1, kind, target, correlation: nonce })
+          const message = vaultWire({ protocol: 1, kind, target, correlation: nonce })
           const answer = await Promise.race([
             exchange(message, controller.signal),
             new Promise((_, reject) => {

@@ -32,6 +32,10 @@ struct VaultView: View {
                 Text(event.at, format: .dateTime.month().day().hour().minute())
                 Text(event.item.uuidString.prefix(8)).monospaced()
                 Text(event.outcome.rawValue)
+                if let reference = event.reference {
+                  Text(reference.uuidString.prefix(8)).monospaced()
+                }
+                if let tokens = event.tokens { Text("\(tokens) tokens") }
               }
             }.tabItem { Label("Activity", systemImage: "clock") }
           }
@@ -120,12 +124,15 @@ private struct Editor: View {
         ScrollView { Text(verbatim: request.preview).fixedSize(horizontal: false, vertical: true) }
           .frame(height: 280)
         HStack {
-          Button("Decline") { owner.perform(.decide(request, false)) }
-          Button("Approve once") { owner.perform(.decide(request, true)) }.buttonStyle(
+          Button("Decline") { owner.answer(request, false) }
+          Button("Approve once") { owner.answer(request, true) }.buttonStyle(
             .borderedProminent)
         }
       }
       Button("Cancel") { owner.dialog = nil }.keyboardShortcut(.cancelAction)
-    }.padding(24).frame(width: 490).onDisappear { secret = "" }
+    }.padding(24).frame(width: 490).onDisappear {
+      secret = ""
+      if case .review(let request) = dialog { owner.answer(request, nil) }
+    }
   }
 }
